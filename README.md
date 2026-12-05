@@ -63,19 +63,19 @@
 ## 最初の公開手順（1回だけ）
 
 1. 同盟用のGitHubアカウントを新しく作る。
-2. GitHubで **Public** のリポジトリを作る（例: `lastz-ranking`）。READMEなどは追加しない。
+2. GitHubで **Public** のリポジトリを作る（例: `vip2-ranking`）。READMEなどは追加しない。
 3. `web` フォルダで次を実行する。
 
    ```
    git init -b main
    git add -A
    git commit -m "初回公開"
-   git remote add origin https://github.com/<アカウント名>/lastz-ranking.git
+   git remote add origin https://github.com/saichinlastz-dotcom/vip2-ranking.git
    git push -u origin main
    ```
 
 4. GitHubのリポジトリで **Settings → Pages** を開き、Source を「Deploy from a branch」、Branch を `main` / `/ (root)` にして保存する。
-5. 数分後に `https://<アカウント名>.github.io/lastz-ranking/` で見られるようになります。
+5. 数分後に `https://saichinlastz-dotcom.github.io/vip2-ranking/` で見られるようになります。
 
 > Gitで管理するのは `web` フォルダだけです。`06_meetings/` や `07_members/`、スクショは公開されません。
 
