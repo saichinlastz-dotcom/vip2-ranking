@@ -1,0 +1,9 @@
+# 手元確認用: docker compose up -d → http://localhost:8080/
+# web フォルダをそのまま読み込むので、ファイルを直したらブラウザを再読み込みするだけで反映されます。
+services:
+  web:
+    image: nginx:alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./:/usr/share/nginx/html:ro

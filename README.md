@@ -1,0 +1,91 @@
+# 同盟ランキング Webアプリ
+
+個人戦力・競技場戦力のランキングと同盟対決（VS）ランキングを、週ごとの推移つきで表示する静的サイトです。GitHub Pages で無料公開します（誰でも閲覧できる設定です）。
+
+## ファイル
+
+| ファイル | 内容 |
+|---|---|
+| `index.html` / `style.css` / `app.js` | 画面 |
+| `data.json` | 表示用データ（`build.mjs` が自動生成。手で編集しない） |
+| `build.mjs` | `archive/` のCSVから `data.json` を作るスクリプト |
+| `aliases.csv` | 改名・読み取りゆれの対応表（`別名,正式名`） |
+| `departed.csv` | 脱退したメンバーの一覧（`アカウント名`） |
+
+## 毎週の更新手順（毎週土曜 00:00 UTC / 09:00 JST 時点）
+
+1. 個人戦力のスクショを `archive/personal-power/YYYYMMDD/` に置き、「個人戦力のランキングを作って」と頼む。
+   競技場戦力も同じ日付で `archive/arena-power/YYYYMMDD/` に置いて頼む。
+2. 同盟対決が終わったら、スクショを `archive/vs-ranking/YYYYMMDD-MMDD/` に置き、「同盟対決の結果をCSVにして」と頼む。
+3. `lastz` フォルダで次を実行する。
+
+   ```
+   node web/build.mjs
+   ```
+
+4. 「確認してほしい点」が出たら対応する。
+   - 改名や読み取りゆれ → `aliases.csv` に1行追加して、もう一度実行する。
+   - 脱退した人 → `departed.csv` に名前を1行追加して、もう一度実行する。
+   - 戦力が急に変わった → CSVの読み取りミスでないか確認する。
+5. 公開する（`web` フォルダで実行）。
+
+   ```
+   git add -A
+   git commit -m "YYYY-MM-DD 更新"
+   git push
+   ```
+
+   1〜2分でサイトに反映されます。
+
+## 画面
+
+| タブ | 内容 |
+|---|---|
+| 個人戦力 / 競技場戦力 | メンバー全員の推移を重ねたグラフ（全員グレー、選んだ3人まで色付き）と、週ごとのランキング表 |
+| 同盟対決 | 週ごとのVSランキング |
+| 同盟全体 | 合計・平均戦力の推移、VS合計ポイントの推移、伸びたメンバーTOP5 |
+| メンバー個別 | 名前をタップすると表示。戦力・順位・VSポイントの推移 |
+
+## 名前の寄せ方
+
+- 大文字と小文字、全角と半角、空白、アクセント記号の違いは自動で同じ人として扱います（例: `HaRu` と `H a R u`）。
+- それ以外の違い（改名、`ERUNA` と `ERUMA` のような読み取りミス）は `aliases.csv` に書きます。
+
+  ```
+  別名,正式名
+  ERUNA,ERUMA
+  ```
+
+- サイトに表示する名前は、最新の個人戦力データでの名前です。
+- 同じ表に同じ名前が2人いるときは別人として扱います。上の行（順位が高い方）が本人で、2人目は「名前（2）」と表示します。
+- 脱退した人は `departed.csv` に書きます。過去の記録は残り、その人のページに「脱退済み」と表示されます。番号付きの名前（例: `オリゴ糖（2）`）もそのまま書けます。
+
+## 最初の公開手順（1回だけ）
+
+1. 同盟用のGitHubアカウントを新しく作る。
+2. GitHubで **Public** のリポジトリを作る（例: `lastz-ranking`）。READMEなどは追加しない。
+3. `web` フォルダで次を実行する。
+
+   ```
+   git init -b main
+   git add -A
+   git commit -m "初回公開"
+   git remote add origin https://github.com/<アカウント名>/lastz-ranking.git
+   git push -u origin main
+   ```
+
+4. GitHubのリポジトリで **Settings → Pages** を開き、Source を「Deploy from a branch」、Branch を `main` / `/ (root)` にして保存する。
+5. 数分後に `https://<アカウント名>.github.io/lastz-ranking/` で見られるようになります。
+
+> Gitで管理するのは `web` フォルダだけです。`06_meetings/` や `07_members/`、スクショは公開されません。
+
+## 手元で確認する（Docker）
+
+Docker Desktop を起動し、`web` フォルダで実行します（`data.json` を読み込むため、`index.html` をダブルクリックで開いても表示されません）。
+
+```
+docker compose up -d   # 起動 → http://localhost:8080/
+docker compose down    # 停止
+```
+
+ファイルを直したら、ブラウザを再読み込みするだけで反映されます。

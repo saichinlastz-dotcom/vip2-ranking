@@ -1,0 +1,231 @@
+// archive/ のCSVを読み込み、Webアプリ用の data.json を作るスクリプト
+// 使い方: node web/build.mjs   （lastz フォルダで実行）
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const WEB = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(WEB, "..");
+// 戦力系データ（同じCSV形式）: キー → フォルダ・数値列・表示名
+const POWER_KINDS = {
+  power: { dir: path.join(ROOT, "archive", "personal-power"), col: "個人戦力(M)", label: "個人戦力" },
+  arena: { dir: path.join(ROOT, "archive", "arena-power"), col: "競技場戦力(M)", label: "競技場戦力" },
+};
+const VS_DIR = path.join(ROOT, "archive", "vs-ranking");
+
+// 前週から戦力がこれ以上変わったら読み取りミスの疑いとして警告する
+const WARN_RISE = 0.2; // +20%
+const WARN_DROP = 0.05; // -5%
+
+const warnings = [];
+
+function readCsv(file) {
+  const text = fs.readFileSync(file, "utf8").replace(/^﻿/, "");
+  const lines = text.split(/\r?\n/).filter((l) => l.trim() !== "");
+  const header = parseLine(lines[0]);
+  return lines.slice(1).map((l) => {
+    const cells = parseLine(l);
+    return Object.fromEntries(header.map((h, i) => [h.trim(), (cells[i] ?? "").trim()]));
+  });
+}
+
+// ダブルクォート対応の簡易CSVパーサ
+function parseLine(line) {
+  const out = [];
+  let cur = "";
+  let q = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (q) {
+      if (c === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+      else if (c === '"') q = false;
+      else cur += c;
+    } else if (c === '"') q = true;
+    else if (c === ",") { out.push(cur); cur = ""; }
+    else cur += c;
+  }
+  out.push(cur);
+  return out;
+}
+
+// 表記ゆれを吸収するキー（全角半角・大文字小文字・空白・アクセント記号を無視）
+function normKey(name) {
+  return name
+    .normalize("NFKC")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/\s+/g, "")
+    .toLowerCase();
+}
+
+// aliases.csv: 別名 → 正式名
+const aliasMap = new Map();
+const aliasFile = path.join(WEB, "aliases.csv");
+if (fs.existsSync(aliasFile)) {
+  for (const r of readCsv(aliasFile)) {
+    if (r["別名"] && r["正式名"]) aliasMap.set(normKey(r["別名"]), normKey(r["正式名"]));
+  }
+}
+const keyOf = (name) => {
+  const k = normKey(name);
+  return aliasMap.get(k) ?? k;
+};
+
+function listDirs(dir) {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+}
+function findCsv(dir) {
+  return fs.readdirSync(dir).filter((f) => f.endsWith(".csv")).map((f) => path.join(dir, f));
+}
+const ymd = (s) => `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
+
+// 同じ表に同じ名前が複数いるときは別人として扱う。
+// 上の行（順位が高い方）を本人とし、2人目以降は「名前（2）」のように番号を付ける。
+function splitSameNames(rows, where) {
+  const count = new Map();
+  for (const r of rows) {
+    const n = (count.get(r.key) ?? 0) + 1;
+    count.set(r.key, n);
+    if (n > 1) {
+      const orig = r.name;
+      r.key = `${r.key}#${n}`;
+      r.name = `${orig}（${n}）`;
+      warnings.push(`${where}: 同じ名前「${orig}」が${n}人目のため別人「${r.name}」として扱いました`);
+    }
+  }
+  return rows;
+}
+
+// ---- 個人戦力・競技場戦力 ----
+function loadPower({ dir, col, label }) {
+  const list = [];
+  for (const d of listDirs(dir)) {
+    if (!/^\d{8}$/.test(d)) { warnings.push(`${label}: フォルダ名が YYYYMMDD ではないためスキップ: ${d}`); continue; }
+    const files = findCsv(path.join(dir, d));
+    if (files.length === 0) { warnings.push(`${label}: CSVがありません: ${d}`); continue; }
+    const rows = readCsv(files[0]).map((r) => ({
+      rank: Number(r["順位"]),
+      name: r["アカウント名"],
+      key: keyOf(r["アカウント名"]),
+      hq: Number(r["HQレベル"]),
+      power: Number(r[col]),
+    }));
+    list.push({ date: ymd(d), rows: splitSameNames(rows, `${label} ${ymd(d)}`) });
+  }
+  return list;
+}
+const powerData = Object.fromEntries(Object.entries(POWER_KINDS).map(([k, def]) => [k, loadPower(def)]));
+const power = powerData.power;
+const arena = powerData.arena;
+
+// ---- 同盟対決（VS） ----
+const vs = [];
+for (const d of listDirs(VS_DIR)) {
+  const m = d.match(/^(\d{8})-(\d{4})$/);
+  if (!m) { warnings.push(`VS: フォルダ名が YYYYMMDD-MMDD ではないためスキップ: ${d}`); continue; }
+  const files = findCsv(path.join(VS_DIR, d));
+  if (files.length === 0) { warnings.push(`VS: CSVがありません: ${d}`); continue; }
+  const start = ymd(m[1]);
+  let endYear = Number(m[1].slice(0, 4));
+  if (m[2] < m[1].slice(4)) endYear += 1; // 年またぎ
+  const end = `${endYear}-${m[2].slice(0, 2)}-${m[2].slice(2)}`;
+  const rows = readCsv(files[0]).map((r) => ({
+    rank: Number(r["順位"]),
+    name: r["アカウント名"],
+    key: keyOf(r["アカウント名"]),
+    points: Number(r["ポイント"]),
+  }));
+  vs.push({ start, end, rows: splitSameNames(rows, `VS ${start}`) });
+}
+
+// ---- メンバー一覧（表示名は最新の個人戦力での名前を優先） ----
+const members = {};
+const touch = (row, when) => {
+  const m = (members[row.key] ??= { name: row.name, names: new Set(), last: "" });
+  m.names.add(row.name);
+  if (when >= m.last) { m.name = row.name; m.last = when; }
+};
+for (const v of vs) for (const r of v.rows) touch(r, v.end);
+for (const p of arena) for (const r of p.rows) touch(r, p.date + "~");
+for (const p of power) for (const r of p.rows) touch(r, p.date + "~~"); // 同日なら個人戦力の名前を優先
+
+// departed.csv: 脱退したメンバー（表示名で書く。「オリゴ糖（2）」のような番号付きもそのまま書ける）
+const departed = new Set();
+const departedFile = path.join(WEB, "departed.csv");
+if (fs.existsSync(departedFile)) {
+  for (const r of readCsv(departedFile)) if (r["アカウント名"]) departed.add(normKey(r["アカウント名"]));
+}
+const isDeparted = (key, name) => departed.has(normKey(name)) || departed.has(keyOf(name)) || departed.has(key);
+
+const matchedDeparted = new Set();
+for (const [k, m] of Object.entries(members)) {
+  if (m.names.size > 1) warnings.push(`名前を同一人物として統合: ${[...m.names].join(" / ")}`);
+  const left = isDeparted(k, m.name);
+  if (left) { matchedDeparted.add(normKey(m.name)); matchedDeparted.add(k); }
+  members[k] = left ? { name: m.name, left: true } : { name: m.name };
+}
+for (const d of departed) if (!matchedDeparted.has(d)) warnings.push(`departed.csv の名前がデータに見つかりません: ${d}`);
+const latestPower = power.at(-1);
+if (latestPower) {
+  for (const r of latestPower.rows) if (members[r.key]?.left) warnings.push(`departed.csv にある「${r.name}」が最新（${latestPower.date}）の個人戦力にいます。再加入なら departed.csv から消してください`);
+}
+
+// ---- チェック ----
+for (const [kind, list] of Object.entries(powerData)) {
+  const { label } = POWER_KINDS[kind];
+  for (const p of list) {
+    const seen = new Set();
+    for (const r of p.rows) {
+      if (!Number.isFinite(r.power) || !Number.isFinite(r.rank)) warnings.push(`${label} ${p.date}: 数値が読めない行: ${r.name}`);
+      if (seen.has(r.key)) warnings.push(`${label} ${p.date}: 同じ名前が2回あります: ${r.name}`);
+      seen.add(r.key);
+    }
+  }
+  for (let i = 1; i < list.length; i++) {
+    const prev = new Map(list[i - 1].rows.map((r) => [r.key, r]));
+    for (const r of list[i].rows) {
+      const p = prev.get(r.key);
+      if (!p) continue;
+      const ratio = (r.power - p.power) / p.power;
+      if (ratio > WARN_RISE || ratio < -WARN_DROP)
+        warnings.push(`${label} ${list[i].date}: ${r.name} の戦力が ${p.power}M → ${r.power}M（${(ratio * 100).toFixed(1)}%）。読み取りミスか確認してください`);
+    }
+  }
+}
+for (const v of vs) {
+  const seen = new Set();
+  for (const r of v.rows) {
+    if (seen.has(r.key)) warnings.push(`VS ${v.start}: 同じ名前が2回あります: ${r.name}`);
+    seen.add(r.key);
+  }
+}
+// 個人戦力と競技場戦力の名簿の食い違い（同じ日付どうし）
+for (const a of arena) {
+  const p = power.find((x) => x.date === a.date);
+  if (!p) continue;
+  const pk = new Set(p.rows.map((r) => r.key));
+  const ak = new Set(a.rows.map((r) => r.key));
+  const onlyA = a.rows.filter((r) => !pk.has(r.key)).map((r) => r.name);
+  const onlyP = p.rows.filter((r) => !ak.has(r.key)).map((r) => r.name);
+  if (onlyA.length) warnings.push(`${a.date}: 競技場戦力にだけいる名前: ${onlyA.join(", ")}`);
+  if (onlyP.length) warnings.push(`${a.date}: 個人戦力にだけいる名前: ${onlyP.join(", ")}`);
+}
+const latest = power.at(-1);
+if (latest && vs.length) {
+  const inPower = new Set(latest.rows.map((r) => r.key));
+  const lastVs = vs.at(-1);
+  const missing = lastVs.rows.filter((r) => !inPower.has(r.key) && !members[r.key]?.left).map((r) => r.name);
+  if (missing.length)
+    warnings.push(`最新VS（${lastVs.start}〜）にいて最新の個人戦力（${latest.date}）にいない名前: ${missing.join(", ")}\n    → 脱退者でなければ改名か読み取りミスです。aliases.csv に「別名,正式名」を追加してください`);
+}
+
+// ---- 出力 ----
+const out = { generatedAt: new Date().toISOString(), members, power, arena, vs };
+fs.writeFileSync(path.join(WEB, "data.json"), JSON.stringify(out));
+
+console.log(`data.json を作成しました（個人戦力 ${power.length}週分 / 競技場戦力 ${arena.length}週分 / VS ${vs.length}週分 / メンバー ${Object.keys(members).length}人）`);
+if (warnings.length) {
+  console.log(`\n確認してほしい点（${warnings.length}件）:`);
+  for (const w of warnings) console.log(`  - ${w}`);
+}
