@@ -217,7 +217,7 @@ if (latest && vs.length) {
   const lastVs = vs.at(-1);
   const missing = lastVs.rows.filter((r) => !inPower.has(r.key) && !members[r.key]?.left).map((r) => r.name);
   if (missing.length)
-    warnings.push(`最新VS（${lastVs.start}〜）にいて最新の個人戦力（${latest.date}）にいない名前: ${missing.join(", ")}\n    → 脱退者でなければ改名か読み取りミスです。aliases.csv に「別名,正式名」を追加してください`);
+    warnings.push(`最新VS（${lastVs.start}〜）にいて最新の個人戦力（${latest.date}）にいない名前: ${missing.join(", ")}\n    → 改名・読み取りミスなら aliases.csv に「別名,正式名」、脱退なら departed.csv に名前を追加してください（12/5以降の新規加入なら対応不要）`);
 }
 
 // ---- 出力 ----
