@@ -103,7 +103,7 @@ function drawChart(id, type, labels, series, { reverse = false, unit = "", integ
   }));
 }
 
-// ---------- 重ね合わせグラフ（全員グレー＋強調メンバーだけ色付き） ----------
+// ---------- 重ね合わせグラフ（全員グレーの点＋強調メンバーだけ色付きの線） ----------
 function defaultHighlights(kind) {
   const last = DATA[kind].at(-1);
   return last ? last.rows.slice(0, MAX_HL).map((r, i) => ({ key: r.key, slot: i + 1 })) : [];
@@ -135,7 +135,7 @@ function overlayHtml(kind) {
         <input id="hl-input" list="hl-list" placeholder="${hlOf(kind).length >= MAX_HL ? `強調は${MAX_HL}人までです（×で外せます）` : "強調するメンバーを追加（名前を入力）"}" ${hlOf(kind).length >= MAX_HL ? "disabled" : ""}>
         <datalist id="hl-list">${Object.entries(DATA.members).map(([, m]) => `<option value="${esc(m.name)}">`).join("")}</datalist>
       </div>
-      <p class="note">グレーの線をタップすると、その人を強調表示に追加できます。${DATA[kind].length < 2 ? "2週分以上たまると線でつながります。" : ""}</p>
+      <p class="note">グレーの点をタップすると、その人を強調表示に追加できます。${DATA[kind].length < 2 ? "2週分以上たまると、強調した人の点が線でつながります。" : ""}</p>
     </div>`;
 }
 
@@ -154,7 +154,7 @@ function drawOverlay(kind, rerender) {
   const datasets = keys.filter((k) => !hlKeys.has(k)).map((k) => ({
     label: nameOf(k), key: k, data: series(k),
     borderColor: muted, backgroundColor: muted,
-    borderWidth: 1, pointRadius: 2, pointHoverRadius: 5, spanGaps: true,
+    showLine: false, pointRadius: 3, pointHoverRadius: 6,
   }));
   // 強調メンバーは最後に描く（グレーの上に重なる）
   for (const h of hlOf(kind)) {
