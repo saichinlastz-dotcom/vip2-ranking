@@ -9,6 +9,12 @@ const KINDS = {
   power: { label: "個人戦力" },
   arena: { label: "競技場戦力" },
 };
+// 重ね合わせグラフの対象（data.json のキー → 見出し・横軸ラベル・値[M]）
+const OVERLAY = {
+  power: { label: "個人戦力", x: (p) => md(p.date), y: (r) => r.power },
+  arena: { label: "競技場戦力", x: (p) => md(p.date), y: (r) => r.power },
+  vs: { label: "同盟対決ポイント", x: (v) => `${md(v.start)}週`, y: (r) => Math.round(r.points / 1e5) / 10 },
+};
 const MAX_HL = 3; // 重ね合わせグラフで強調できる人数
 
 const state = {
@@ -99,7 +105,7 @@ function drawChart(id, type, labels, series, { reverse = false, unit = "", integ
 
 // ---------- 重ね合わせグラフ（全員グレー＋強調メンバーだけ色付き） ----------
 function defaultHighlights() {
-  const last = DATA.power.at(-1) ?? DATA.arena.at(-1);
+  const last = DATA.power.at(-1) ?? DATA.arena.at(-1) ?? DATA.vs.at(-1);
   return last ? last.rows.slice(0, MAX_HL).map((r, i) => ({ key: r.key, slot: i + 1 })) : [];
 }
 function addHighlight(key) {
@@ -114,7 +120,7 @@ function addHighlight(key) {
 
 function overlayHtml(kind) {
   return `
-    <h2>メンバー全員の${KINDS[kind].label}の推移</h2>
+    <h2>メンバー全員の${OVERLAY[kind].label}の推移</h2>
     <div class="card">
       <div class="chart-box tall"><canvas id="overlay"></canvas></div>
       <div class="hl-bar">
@@ -134,13 +140,13 @@ function drawOverlay(kind, rerender) {
   const el = document.getElementById("overlay");
   if (!el || typeof Chart === "undefined") return;
   const list = DATA[kind];
-  const labels = list.map((p) => md(p.date));
+  const labels = list.map(OVERLAY[kind].x);
   const maps = list.map((p) => firstByKey(p.rows));
   const keys = [...new Set(list.flatMap((p) => p.rows.map((r) => r.key)))];
   const hlKeys = new Set(state.hl.map((h) => h.key));
   const muted = css("--line-muted");
   const surface = css("--surface-1");
-  const series = (key) => maps.map((m) => m.get(key)?.power ?? null);
+  const series = (key) => maps.map((m) => { const r = m.get(key); return r ? OVERLAY[kind].y(r) : null; });
 
   const datasets = keys.filter((k) => !hlKeys.has(k)).map((k) => ({
     label: nameOf(k), key: k, data: series(k),
@@ -249,6 +255,8 @@ function renderVs() {
   const rerender = () => { clearCharts(); renderVs(); };
 
   app.innerHTML = `
+    ${overlayHtml("vs")}
+    <h2>同盟対決ランキング</h2>
     <div class="toolbar">
       <select id="sel">${options(list.map((v) => `${md(v.start)}〜${md(v.end)}`), idx)}</select>
       <input id="q" type="search" placeholder="名前で検索" value="${esc(state.query)}">
@@ -273,6 +281,7 @@ function renderVs() {
       ${rows.length === 0 ? `<p class="muted">該当するメンバーがいません。</p>` : ""}
     </div>`;
 
+  drawOverlay("vs", rerender);
   bindTable();
   document.getElementById("sel").onchange = (e) => { state.idx.vs = Number(e.target.value); rerender(); };
   bindSearch(rerender);
