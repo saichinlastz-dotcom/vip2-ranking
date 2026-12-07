@@ -363,7 +363,7 @@ function s1Assign(S, sel) {
   const byKey = new Map(S.rows.map((r) => [r.key, r]));
   const leaders = [
     ...sel.r5.filter((k) => byKey.has(k)).map((k) => ({ ...byKey.get(k), role: "R5", tier: "leader" })),
-    ...sel.r4.filter((k) => byKey.has(k) && !r5.has(k)).map((k) => ({ ...byKey.get(k), role: "R4", tier: "core" })),
+    ...sel.r4.filter((k) => byKey.has(k) && !r5.has(k)).map((k) => ({ ...byKey.get(k), role: "R4", tier: "core" })).sort((a, b) => b.total - a.total),
   ];
   const others = S.rows.filter((r) => !r5.has(r.key) && !r4.has(r.key)).map((r, i) => ({
     ...r,
@@ -388,6 +388,12 @@ function s1RoleEditor(role, keys, S) {
       </div>
     </div>`;
 }
+
+// 総合点・個人戦力・同盟対決のセル（両方の表で共通）
+const s1Cells = (r) => `
+  <td class="num strong">${fmtS(r.total)}</td>
+  <td class="num">${r.powerRank}位<span class="muted small">（${fmtS(r.powerScore)}点）</span><div class="muted small">${fmtM(r.power)}</div></td>
+  <td class="num">${r.vsRank}位<span class="muted small">（${fmtS(r.vsScore)}点）</span><div class="muted small">${fmtM(r.vsPoints / 1e6)}</div></td>`;
 
 function renderSeason1() {
   const S = DATA.season1;
@@ -429,12 +435,12 @@ function renderSeason1() {
     </div>
     ${leaders.length ? `
       <h2>盟主・R4（区分確定）</h2>
-      <div class="card"><table>
-        <thead><tr><th>区分</th><th>名前</th><th class="num">個人戦力</th><th class="num">同盟対決累計</th></tr></thead>
+      <div class="card"><table class="s1">
+        <thead><tr><th>区分</th><th>名前</th><th class="num">総合点</th><th class="num">個人戦力</th><th class="num">同盟対決累計</th></tr></thead>
         <tbody>${leaders.map((r) => `<tr class="link" data-key="${esc(r.key)}">
-          <td>${badge(r.tier)}</td><td class="name">${esc(nameOf(r.key))}</td>
-          <td class="num">${fmtM(r.power)}</td><td class="num">${fmtM(r.vsPoints / 1e6)}</td></tr>`).join("")}</tbody>
-      </table></div>` : ""}
+          <td>${badge(r.tier)}</td><td class="name">${esc(nameOf(r.key))}</td>${s1Cells(r)}</tr>`).join("")}</tbody>
+      </table>
+      <p class="note">盟主・R4の総合点は参考値です（区分には影響しません）。</p></div>` : ""}
     <h2>R3〜R1 総合点ランキング</h2>
     <div class="toolbar"><input id="q" type="search" placeholder="名前で検索" value="${esc(state.query)}"></div>
     <div class="card">
@@ -446,10 +452,7 @@ function renderSeason1() {
         <tbody>${others.map((r, i) => !matches(r, q) ? "" : `<tr class="link${!q && cuts.has(i) ? " cut" : ""}" data-key="${esc(r.key)}">
           <td class="rank">${r.place}</td>
           <td class="name">${esc(nameOf(r.key))}</td>
-          <td>${badge(r.tier)}</td>
-          <td class="num strong">${fmtS(r.total)}</td>
-          <td class="num">${r.powerRank}位<span class="muted small">（${fmtS(r.powerScore)}点）</span><div class="muted small">${fmtM(r.power)}</div></td>
-          <td class="num">${r.vsRank}位<span class="muted small">（${fmtS(r.vsScore)}点）</span><div class="muted small">${fmtM(r.vsPoints / 1e6)}</div></td>
+          <td>${badge(r.tier)}</td>${s1Cells(r)}
         </tr>`).join("")}</tbody>
       </table>
       ${shown.length === 0 ? `<p class="muted">該当するメンバーがいません。</p>` : ""}
