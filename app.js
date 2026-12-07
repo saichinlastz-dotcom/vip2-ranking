@@ -20,7 +20,7 @@ const MAX_HL = 3; // 重ね合わせグラフで強調できる人数
 const state = {
   idx: { power: null, arena: null, vs: null }, // 選択中の週（null = 最新）
   query: "",
-  hl: null, // 強調メンバー [{ key, slot }]。slot は色番号（人に固定）
+  hl: {}, // グラフごとの強調メンバー { power: [{ key, slot }], ... }。slot は色番号（人に固定）
 };
 
 // ---------- ユーティリティ ----------
@@ -104,17 +104,20 @@ function drawChart(id, type, labels, series, { reverse = false, unit = "", integ
 }
 
 // ---------- 重ね合わせグラフ（全員グレー＋強調メンバーだけ色付き） ----------
-function defaultHighlights() {
-  const last = DATA.power.at(-1) ?? DATA.arena.at(-1) ?? DATA.vs.at(-1);
+function defaultHighlights(kind) {
+  const last = DATA[kind].at(-1);
   return last ? last.rows.slice(0, MAX_HL).map((r, i) => ({ key: r.key, slot: i + 1 })) : [];
 }
-function addHighlight(key) {
-  if (state.hl.some((h) => h.key === key)) return false;
-  if (state.hl.length >= MAX_HL) return false;
-  const used = new Set(state.hl.map((h) => h.slot));
+// グラフごとの強調メンバー（初回は、そのグラフの最新週の上位3人）
+const hlOf = (kind) => (state.hl[kind] ??= defaultHighlights(kind));
+function addHighlight(kind, key) {
+  const hl = hlOf(kind);
+  if (hl.some((h) => h.key === key)) return false;
+  if (hl.length >= MAX_HL) return false;
+  const used = new Set(hl.map((h) => h.slot));
   let slot = 1;
   while (used.has(slot)) slot++;
-  state.hl.push({ key, slot });
+  hl.push({ key, slot });
   return true;
 }
 
@@ -124,12 +127,12 @@ function overlayHtml(kind) {
     <div class="card">
       <div class="chart-box tall"><canvas id="overlay"></canvas></div>
       <div class="hl-bar">
-        ${state.hl.map((h) => `<span class="chip"><i class="sw" style="background:var(--series-${h.slot})"></i>${esc(nameOf(h.key))}
+        ${hlOf(kind).map((h) => `<span class="chip"><i class="sw" style="background:var(--series-${h.slot})"></i>${esc(nameOf(h.key))}
           <button type="button" class="chip-x" data-remove="${esc(h.key)}" aria-label="${esc(nameOf(h.key))}の強調を外す">×</button></span>`).join("")}
         <span class="chip muted-chip"><i class="sw" style="background:var(--line-muted)"></i>その他のメンバー</span>
       </div>
       <div class="hl-add">
-        <input id="hl-input" list="hl-list" placeholder="${state.hl.length >= MAX_HL ? `強調は${MAX_HL}人までです（×で外せます）` : "強調するメンバーを追加（名前を入力）"}" ${state.hl.length >= MAX_HL ? "disabled" : ""}>
+        <input id="hl-input" list="hl-list" placeholder="${hlOf(kind).length >= MAX_HL ? `強調は${MAX_HL}人までです（×で外せます）` : "強調するメンバーを追加（名前を入力）"}" ${hlOf(kind).length >= MAX_HL ? "disabled" : ""}>
         <datalist id="hl-list">${Object.entries(DATA.members).map(([, m]) => `<option value="${esc(m.name)}">`).join("")}</datalist>
       </div>
       <p class="note">グレーの線をタップすると、その人を強調表示に追加できます。${DATA[kind].length < 2 ? "2週分以上たまると線でつながります。" : ""}</p>
@@ -143,7 +146,7 @@ function drawOverlay(kind, rerender) {
   const labels = list.map(OVERLAY[kind].x);
   const maps = list.map((p) => firstByKey(p.rows));
   const keys = [...new Set(list.flatMap((p) => p.rows.map((r) => r.key)))];
-  const hlKeys = new Set(state.hl.map((h) => h.key));
+  const hlKeys = new Set(hlOf(kind).map((h) => h.key));
   const muted = css("--line-muted");
   const surface = css("--surface-1");
   const series = (key) => maps.map((m) => { const r = m.get(key); return r ? OVERLAY[kind].y(r) : null; });
@@ -154,7 +157,7 @@ function drawOverlay(kind, rerender) {
     borderWidth: 1, pointRadius: 2, pointHoverRadius: 5, spanGaps: true,
   }));
   // 強調メンバーは最後に描く（グレーの上に重なる）
-  for (const h of state.hl) {
+  for (const h of hlOf(kind)) {
     const c = css(`--series-${h.slot}`);
     datasets.push({
       label: nameOf(h.key), key: h.key, data: series(h.key),
@@ -179,19 +182,19 @@ function drawOverlay(kind, rerender) {
       onClick: (evt, els) => {
         if (!els.length) return;
         const key = datasets[els[0].datasetIndex].key;
-        if (addHighlight(key)) rerender();
+        if (addHighlight(kind, key)) rerender();
       },
     },
   }));
 
   app.querySelectorAll("[data-remove]").forEach((b) => {
-    b.onclick = () => { state.hl = state.hl.filter((h) => h.key !== b.dataset.remove); rerender(); };
+    b.onclick = () => { state.hl[kind] = hlOf(kind).filter((h) => h.key !== b.dataset.remove); rerender(); };
   });
   const input = document.getElementById("hl-input");
   if (input) input.onchange = () => {
     const v = input.value.trim().toLowerCase();
     const hit = Object.entries(DATA.members).find(([, m]) => m.name.toLowerCase() === v);
-    if (hit && addHighlight(hit[0])) rerender();
+    if (hit && addHighlight(kind, hit[0])) rerender();
   };
 }
 
@@ -593,7 +596,7 @@ fetch("data.json", { cache: "no-cache" })
   .then((d) => {
     DATA = d;
     DATA.arena ??= [];
-    state.hl = defaultHighlights();
+    state.hl = {};
     document.getElementById("updated").textContent = `データ更新: ${new Date(d.generatedAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })} JST`;
     lastTab = location.hash.split("/")[1] || "power";
     route();
