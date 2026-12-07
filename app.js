@@ -330,6 +330,152 @@ function renderAlliance() {
   bindTable();
 }
 
+// ---------- シーズン1 決算報酬（暫定区分） ----------
+const TIERS = {
+  leader: { label: "盟主", cls: "t-leader" },
+  core: { label: "コア", cls: "t-core" },
+  main: { label: "メイン", cls: "t-main" },
+  contrib: { label: "貢献", cls: "t-contrib" },
+};
+const fmtS = (v) => v.toFixed(1);
+const badge = (t) => `<span class="tier ${TIERS[t].cls}">${TIERS[t].label}</span>`;
+
+// 盟主・R4の選択（除外する人）。初期値は season1.csv。画面で変えた内容はこの端末に保存する
+const S1_KEY = "season1-selection";
+function s1Selection(S) {
+  const def = JSON.stringify([S.r5, S.r4]);
+  if (!state.s1) {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(S1_KEY)); } catch { /* 読めなければ初期値 */ }
+    const ok = saved && saved.def === def; // season1.csv が変わったら保存分は使わない
+    state.s1 = { def, r5: ok ? saved.r5 : [...S.r5], r4: ok ? saved.r4 : [...S.r4] };
+  }
+  return state.s1;
+}
+function s1Save() {
+  try { localStorage.setItem(S1_KEY, JSON.stringify(state.s1)); } catch { /* 保存できなくても表示は続ける */ }
+}
+
+// 選択に応じて区分を割り当てる
+function s1Assign(S, sel) {
+  const r5 = new Set(sel.r5);
+  const r4 = new Set(sel.r4);
+  const byKey = new Map(S.rows.map((r) => [r.key, r]));
+  const leaders = [
+    ...sel.r5.filter((k) => byKey.has(k)).map((k) => ({ ...byKey.get(k), role: "R5", tier: "leader" })),
+    ...sel.r4.filter((k) => byKey.has(k) && !r5.has(k)).map((k) => ({ ...byKey.get(k), role: "R4", tier: "core" })),
+  ];
+  const others = S.rows.filter((r) => !r5.has(r.key) && !r4.has(r.key)).map((r, i) => ({
+    ...r,
+    tier: i < S.coreFromR3 ? "core" : i < S.coreFromR3 + S.main ? "main" : "contrib",
+  }));
+  others.forEach((r, i) => { r.place = i > 0 && r.total === others[i - 1].total ? others[i - 1].place : i + 1; });
+  const ties = [S.coreFromR3, S.coreFromR3 + S.main].filter((b) => others[b] && others[b].total === others[b - 1].total);
+  return { leaders, others, ties };
+}
+
+function s1RoleEditor(role, keys, S) {
+  const label = role === "R5" ? "盟主" : "R4";
+  const want = role === "R5" ? 1 : 8;
+  return `
+    <div class="role-edit">
+      <div class="role-head">${label} <span class="muted small">${keys.length}名${keys.length !== want ? `（基準は${want}名）` : ""}</span></div>
+      <div class="hl-bar">
+        ${keys.map((k) => `<span class="chip">${esc(nameOf(k))}<button type="button" class="chip-x" data-unsel="${esc(k)}" aria-label="${esc(nameOf(k))}を${label}から外す">×</button></span>`).join("")}
+      </div>
+      <div class="hl-add">
+        <input data-add="${role}" list="s1-cand" placeholder="${label}に追加（名前を入力）">
+      </div>
+    </div>`;
+}
+
+function renderSeason1() {
+  const S = DATA.season1;
+  if (!S) { app.innerHTML = `<p class="muted">まだデータがありません。</p>`; return; }
+  const sel = s1Selection(S);
+  const { leaders, others, ties } = s1Assign(S, sel);
+  const q = state.query.trim().toLowerCase();
+  const shown = others.filter((r) => matches(r, q));
+  const all = [...leaders, ...others];
+  const count = (t) => all.filter((r) => r.tier === t).length;
+  const weeks = S.weeks.length ? S.weeks.map((w) => `${md(w.start)}〜${md(w.end)}`).join("、") : "まだありません";
+  const rerender = () => renderSeason1();
+  const cuts = new Set([S.coreFromR3, S.coreFromR3 + S.main]); // この順番の行の上に区切り線
+  const changed = JSON.stringify([sel.r5, sel.r4]) !== sel.def;
+  const taken = new Set([...sel.r5, ...sel.r4]);
+
+  app.innerHTML = `
+    <h2>シーズン1 決算報酬 区分（暫定）</h2>
+    <div class="card">
+      <p class="note" style="margin:0">現時点のデータで計算した暫定の区分です。最終的な区分はシーズン終了（${md(S.end)}）時点のデータで決まります。</p>
+      <ul class="rules">
+        <li>総合点 ＝ 個人戦力順位点 × ${S.wPower} ＋ 同盟対決順位点 × ${S.wVs}</li>
+        <li>順位点は100点満点です（同盟全体で1位＝100点、最下位＝0点）。</li>
+        <li>個人戦力: ${S.powerDate}（土）時点</li>
+        <li>同盟対決の累計: ${weeks}</li>
+        <li>R4はコアメンバー確定です。R3〜R1は総合点の上位${S.coreFromR3}名がコア、次の${S.main}名がメイン、それ以外が貢献メンバーです。</li>
+      </ul>
+    </div>
+    <h2>盟主・R4の選択（総合点ランキングから除外）</h2>
+    <div class="card">
+      ${s1RoleEditor("R5", sel.r5, S)}
+      ${s1RoleEditor("R4", sel.r4, S)}
+      <datalist id="s1-cand">${S.rows.filter((r) => !taken.has(r.key)).map((r) => `<option value="${esc(nameOf(r.key))}">`).join("")}</datalist>
+      <p class="note">×で外すとR3〜R1として計算されます。変更はこの端末にだけ保存され、ほかの人の画面には影響しません。
+        ${changed ? `<button type="button" id="s1-reset" class="link-btn">初期設定に戻す</button>` : ""}</p>
+    </div>
+    <div class="tiles">
+      ${Object.entries(TIERS).map(([t, { label }]) => `<div class="tile"><div class="label">${t === "leader" ? label : label + "メンバー"}</div><div class="value">${count(t)}人</div></div>`).join("")}
+    </div>
+    ${leaders.length ? `
+      <h2>盟主・R4（区分確定）</h2>
+      <div class="card"><table>
+        <thead><tr><th>区分</th><th>名前</th><th class="num">個人戦力</th><th class="num">同盟対決累計</th></tr></thead>
+        <tbody>${leaders.map((r) => `<tr class="link" data-key="${esc(r.key)}">
+          <td>${badge(r.tier)}</td><td class="name">${esc(nameOf(r.key))}</td>
+          <td class="num">${fmtM(r.power)}</td><td class="num">${fmtM(r.vsPoints / 1e6)}</td></tr>`).join("")}</tbody>
+      </table></div>` : ""}
+    <h2>R3〜R1 総合点ランキング</h2>
+    <div class="toolbar"><input id="q" type="search" placeholder="名前で検索" value="${esc(state.query)}"></div>
+    <div class="card">
+      <table class="s1">
+        <thead><tr>
+          <th>順位</th><th>名前</th><th>区分</th><th class="num">総合点</th>
+          <th class="num">個人戦力</th><th class="num">同盟対決累計</th>
+        </tr></thead>
+        <tbody>${others.map((r, i) => !matches(r, q) ? "" : `<tr class="link${!q && cuts.has(i) ? " cut" : ""}" data-key="${esc(r.key)}">
+          <td class="rank">${r.place}</td>
+          <td class="name">${esc(nameOf(r.key))}</td>
+          <td>${badge(r.tier)}</td>
+          <td class="num strong">${fmtS(r.total)}</td>
+          <td class="num">${r.powerRank}位<span class="muted small">（${fmtS(r.powerScore)}点）</span><div class="muted small">${fmtM(r.power)}</div></td>
+          <td class="num">${r.vsRank}位<span class="muted small">（${fmtS(r.vsScore)}点）</span><div class="muted small">${fmtM(r.vsPoints / 1e6)}</div></td>
+        </tr>`).join("")}</tbody>
+      </table>
+      ${shown.length === 0 ? `<p class="muted">該当するメンバーがいません。</p>` : ""}
+    </div>
+    <p class="note">個人戦力・同盟対決の順位は同盟全体（${S.n}人）での順位で、同じ値の人は同じ順位です。途中加入・途中離脱による補正はありません。</p>
+    ${ties.length ? `<p class="warn">区分の境目（${ties.map((b) => `${b}番目と${b + 1}番目`).join("、")}）が同点です。表では個人戦力の順位が高い人を上にしています。</p>` : ""}`;
+
+  bindTable();
+  bindSearch(rerender);
+  const update = () => { s1Save(); const y = window.scrollY; rerender(); window.scrollTo(0, y); };
+  app.querySelectorAll("[data-unsel]").forEach((b) => {
+    b.onclick = () => { const k = b.dataset.unsel; sel.r5 = sel.r5.filter((x) => x !== k); sel.r4 = sel.r4.filter((x) => x !== k); update(); };
+  });
+  app.querySelectorAll("[data-add]").forEach((input) => {
+    input.onchange = () => {
+      const v = input.value.trim().toLowerCase();
+      const hit = S.rows.find((r) => nameOf(r.key).toLowerCase() === v && !taken.has(r.key));
+      if (!hit) return;
+      (input.dataset.add === "R5" ? sel.r5 : sel.r4).push(hit.key);
+      update();
+    };
+  });
+  const reset = document.getElementById("s1-reset");
+  if (reset) reset.onclick = () => { sel.r5 = [...S.r5]; sel.r4 = [...S.r4]; update(); };
+}
+
 // ---------- メンバー個別 ----------
 function renderMember(key) {
   const hist = {};
@@ -417,6 +563,7 @@ function route() {
   if (page === "member") renderMember(decodeURIComponent(arg ?? ""));
   else if (page === "vs") renderVs();
   else if (page === "alliance") renderAlliance();
+  else if (page === "season1") renderSeason1();
   else if (KINDS[page]) renderPowerKind(page);
   else renderPowerKind("power");
 }

@@ -220,8 +220,90 @@ if (latest && vs.length) {
     warnings.push(`最新VS（${lastVs.start}〜）にいて最新の個人戦力（${latest.date}）にいない名前: ${missing.join(", ")}\n    → 改名・読み取りミスなら aliases.csv に「別名,正式名」、脱退なら departed.csv に名前を追加してください（12/5以降の新規加入なら対応不要）`);
 }
 
+// ---- シーズン1 決算報酬（区分の暫定計算） ----
+// 基準: 総合点 = 個人戦力順位点×0.4 + 同盟対決順位点×0.6（R3〜R1が対象）
+// 順位点は100点満点（1位=100点、最下位=0点）。順位は同盟全体（R5・R4を含む）での順位。
+const SEASON1 = {
+  end: "2026-12-31", // シーズン終了日。個人戦力はこの日までの最新データを使う
+  vsFrom: "2026-11-23", // この日以降に始まった同盟対決を累計する
+  vsTo: "2026-12-27", // この日までに始まった同盟対決まで（12/28週はシーズンに入るか未定のため除外）
+  wPower: 0.4,
+  wVs: 0.6,
+  core: 10, // コアメンバー枠（R4確定分を含む）
+  coreFromR3: 2, // R3〜R1から選ぶコア枠
+  main: 30,
+};
+const nameOf0 = (k) => members[k]?.name ?? k;
+function buildSeason1() {
+  const base = power.filter((p) => p.date <= SEASON1.end).at(-1);
+  if (!base) return null;
+  // season1.csv: 役職（R5/R4）,アカウント名
+  const roles = new Map();
+  const roleFile = path.join(WEB, "season1.csv");
+  if (fs.existsSync(roleFile)) {
+    for (const r of readCsv(roleFile)) {
+      const role = (r["役職"] ?? "").toUpperCase();
+      if (!r["アカウント名"] || !["R5", "R4"].includes(role)) continue;
+      roles.set(keyOf(r["アカウント名"]), role);
+    }
+  }
+  const pool = base.rows.filter((r) => !members[r.key]?.left);
+  const poolKeys = new Set(pool.map((r) => r.key));
+  for (const [k] of roles) if (!poolKeys.has(k)) warnings.push(`シーズン1: season1.csv の「${k}」が個人戦力（${base.date}）にいません`);
+  const nR5 = [...roles.values()].filter((v) => v === "R5").length;
+  const nR4 = [...roles.values()].filter((v) => v === "R4").length;
+  if (nR5 !== 1 || nR4 !== 8) warnings.push(`シーズン1: season1.csv は R5 が1人・R4 が8人の想定です（今は R5 ${nR5}人 / R4 ${nR4}人）`);
+
+  const weeks = vs.filter((v) => v.start >= SEASON1.vsFrom && v.start <= SEASON1.vsTo);
+  const vsSum = new Map();
+  for (const w of weeks) for (const r of w.rows) vsSum.set(r.key, (vsSum.get(r.key) ?? 0) + r.points);
+  const notInPool = [...vsSum.keys()].filter((k) => !poolKeys.has(k) && !members[k]?.left);
+  if (notInPool.length) warnings.push(`シーズン1: 同盟対決にいるが個人戦力（${base.date}）にいないため対象外: ${notInPool.map(nameOf0).join(", ")}`);
+
+  // 同値は同順位（1,2,2,4…）。点数 = 100×(N−順位)/(N−1)
+  const N = pool.length;
+  const rankBy = (val) => {
+    const sorted = [...pool].sort((a, b) => val(b) - val(a));
+    const rank = new Map();
+    sorted.forEach((r, i) => rank.set(r.key, i > 0 && val(r) === val(sorted[i - 1]) ? rank.get(sorted[i - 1].key) : i + 1));
+    return rank;
+  };
+  const score = (rank) => (N > 1 ? (100 * (N - rank)) / (N - 1) : 100);
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const pRank = rankBy((r) => r.power);
+  const vRank = rankBy((r) => vsSum.get(r.key) ?? 0);
+
+  const rows = pool.map((r) => {
+    const ps = score(pRank.get(r.key));
+    const vsc = score(vRank.get(r.key));
+    return {
+      key: r.key,
+      power: r.power,
+      powerRank: pRank.get(r.key),
+      powerScore: r2(ps),
+      vsPoints: vsSum.get(r.key) ?? 0,
+      vsRank: vRank.get(r.key),
+      vsScore: r2(vsc),
+      total: r2(ps * SEASON1.wPower + vsc * SEASON1.wVs),
+    };
+  });
+  // 総合点の高い順。盟主・R4の除外と区分の割り当ては画面側（app.js）で行う
+  rows.sort((a, b) => b.total - a.total || a.powerRank - b.powerRank);
+  const pick = (role) => [...roles].filter(([k, v]) => v === role && poolKeys.has(k)).map(([k]) => k);
+  return {
+    ...SEASON1,
+    powerDate: base.date,
+    weeks: weeks.map((w) => ({ start: w.start, end: w.end })),
+    n: N,
+    r5: pick("R5"), // 初期値（season1.csv）。画面で選び直せる
+    r4: pick("R4"),
+    rows,
+  };
+}
+const season1 = buildSeason1();
+
 // ---- 出力 ----
-const out = { generatedAt: new Date().toISOString(), members, power, arena, vs };
+const out = { generatedAt: new Date().toISOString(), members, power, arena, vs, season1 };
 fs.writeFileSync(path.join(WEB, "data.json"), JSON.stringify(out));
 
 console.log(`data.json を作成しました（個人戦力 ${power.length}週分 / 競技場戦力 ${arena.length}週分 / VS ${vs.length}週分 / メンバー ${Object.keys(members).length}人）`);

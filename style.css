@@ -131,3 +131,20 @@ td.name { word-break: break-all; }
   border: 1px solid var(--border); border-radius: 8px;
   background: var(--surface-1); color: var(--text-primary);
 }
+
+/* シーズン1 */
+.rules { margin: 8px 0 0; padding-left: 1.2em; font-size: 13px; }
+.rules li { margin: 2px 0; }
+.warn { font-size: 13px; color: var(--down); margin: 0 0 12px; }
+.tier { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; white-space: nowrap; border: 1px solid var(--border); }
+.t-leader { background: var(--series-2); color: #fff; border-color: transparent; }
+.t-core { background: var(--series-1); color: #fff; border-color: transparent; }
+.t-main { color: var(--series-1); border-color: var(--series-1); }
+.t-contrib { color: var(--text-secondary); }
+td.strong { font-weight: 600; }
+.role-edit + .role-edit { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--grid); }
+.role-head { font-weight: 600; font-size: 14px; }
+.role-edit .hl-bar { margin-top: 6px; }
+.link-btn { border: 0; background: none; color: var(--accent); font: inherit; padding: 0; cursor: pointer; text-decoration: underline; }
+table.s1 tr.cut td { border-top: 2px solid var(--text-secondary); }
+@media (max-width: 520px) { table.s1 td .small { display: block; } }
