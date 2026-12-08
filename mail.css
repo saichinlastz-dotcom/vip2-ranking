@@ -1,24 +1,8 @@
-.mail-app { max-width: 720px; margin: 0 auto; padding: 16px; }
-.tabs button {
-  padding: 8px 14px;
-  background: none;
-  border: none;
-  border-bottom: 2px solid transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  cursor: pointer;
-}
-.tabs button.active { color: var(--text-primary); border-bottom-color: var(--accent); font-weight: 600; }
+/* メール作成ページだけの追加スタイル（共通部分は style.css） */
+:root { --page: 720px; }
 
-.card {
-  background: var(--surface-1);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 14px;
-  margin-bottom: 14px;
-}
-.card h2 { font-size: 16px; margin: 0 0 4px; }
-.card h3 { font-size: 14px; margin: 12px 0 6px; }
+.card h2 { font-size: 17px; margin: 0 0 4px; }
+.card h3 { font-size: 14px; font-weight: 700; margin: 16px 0 6px; }
 .card .hint { font-size: 13px; color: var(--text-secondary); margin: 0 0 8px; }
 
 .event-row { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
@@ -28,40 +12,40 @@
 
 input[type="text"], textarea {
   width: 100%;
-  font: inherit;
   font-size: 16px; /* iPhoneで入力時に拡大されないように */
-  color: var(--text-primary);
-  background: var(--surface-0);
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  background: var(--surface-2);
   padding: 8px;
 }
 textarea { resize: vertical; }
-textarea.output { min-height: 420px; line-height: 1.6; }
+textarea.output { min-height: 420px; line-height: 1.7; background: var(--surface-1); border-left: 4px solid var(--ink); }
 
 .radio-group { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .radio-group label { display: flex; gap: 6px; align-items: center; }
+.radio-group input { accent-color: var(--accent); }
 
 .copy-row { display: flex; gap: 8px; align-items: center; margin: 6px 0 10px; }
-.copy-row .count { margin-left: auto; font-size: 13px; color: var(--text-secondary); }
-.copy-row .count.over { color: var(--down); font-weight: 600; }
+.copy-row .count { margin-left: auto; font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.copy-row .count.over { color: var(--down); font-weight: 700; }
 button.copy {
   font: inherit;
-  padding: 8px 16px;
-  border-radius: 6px;
+  font-weight: 700;
+  padding: 9px 18px;
+  border-radius: var(--radius);
   border: none;
-  background: var(--accent);
-  color: #fff;
+  background: var(--ink);
+  color: var(--surface-1);
   cursor: pointer;
 }
-button.copy.done { background: var(--up); }
+button.copy:hover { background: var(--accent); color: var(--on-accent); }
+button.copy.done { background: var(--up); color: #fff; }
 button.reset {
   font: inherit;
   font-size: 13px;
   padding: 6px 12px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   border: 1px solid var(--border);
   background: var(--surface-1);
   color: var(--text-secondary);
   cursor: pointer;
 }
+button.reset:hover { color: var(--text-primary); border-color: var(--text-secondary); }

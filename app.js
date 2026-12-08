@@ -226,7 +226,7 @@ function renderPowerKind(kind) {
         <tbody>${rows.map((r) => {
           const p = prev?.get(r.key);
           return `<tr class="link" data-key="${esc(r.key)}">
-            <td class="rank">${r.rank}</td>
+            <td class="rank${r.rank <= 3 ? " top" : ""}">${r.rank}</td>
             <td class="name">${esc(nameOf(r.key))}</td>
             <td class="num hide-sm">${r.hq}</td>
             <td class="num">${fmtM(r.power)}</td>
@@ -274,7 +274,7 @@ function renderVs() {
         <tbody>${rows.map((r) => {
           const p = prev?.get(r.key);
           return `<tr class="link" data-key="${esc(r.key)}">
-            <td class="rank">${r.rank}</td>
+            <td class="rank${r.rank <= 3 ? " top" : ""}">${r.rank}</td>
             <td class="name">${esc(nameOf(r.key))}</td>
             <td class="num">${fmtInt(r.points)}</td>
             <td class="num">${idx === 0 ? "-" : deltaRank(r.rank, p?.rank)}</td>
@@ -462,7 +462,7 @@ function renderSeason1() {
           <th class="num">個人戦力</th><th class="num">同盟対決累計</th>
         </tr></thead>
         <tbody>${others.map((r, i) => !matches(r, q) ? "" : `<tr class="link${!q && cuts.has(i) ? " cut" : ""}" data-key="${esc(r.key)}">
-          <td class="rank">${r.place}</td>
+          <td class="rank${r.place <= 3 ? " top" : ""}">${r.place}</td>
           <td class="name">${esc(nameOf(r.key))}</td>
           <td>${badge(r.tier)}</td>${s1Cells(r)}
         </tr>`).join("")}</tbody>
