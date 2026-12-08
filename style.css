@@ -19,6 +19,11 @@
   --line-muted: #c9cfcc;
   --up: #1d7a34;
   --down: #c0262d;
+  /* シーズン1の区分タグ（盟主＝黒、コア＝オレンジ、メイン＝紫、貢献＝青） */
+  --tier-leader-bg: #1d2427;  --tier-leader-fg: #ffffff;
+  --tier-core-bg: #c2410c;    --tier-core-fg: #ffffff;
+  --tier-main-bg: #7e3fc4;    --tier-main-fg: #ffffff;
+  --tier-contrib-bg: #2563a8; --tier-contrib-fg: #ffffff;
   --font-body: "Noto Sans JP", "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif;
   --radius: 4px;
   --page: 860px;         /* 本文の最大幅（mail.html は 720px）*/
@@ -42,6 +47,10 @@
     --line-muted: #3d474b;
     --up: #4fcf6a;
     --down: #ff7a7f;
+    --tier-leader-bg: #e6e9e7;  --tier-leader-fg: #1d2427;
+    --tier-core-bg: #f5893f;    --tier-core-fg: #1d2427;
+    --tier-main-bg: #b48cf0;    --tier-main-fg: #1d2427;
+    --tier-contrib-bg: #6aa6e8; --tier-contrib-fg: #1d2427;
   }
 }
 
@@ -178,11 +187,11 @@ td.name { word-break: break-all; }
 .rules { margin: 8px 0 0; padding-left: 1.2em; font-size: 13px; }
 .rules li { margin: 2px 0; }
 .warn { font-size: 13px; color: var(--down); margin: 0 0 12px; }
-.tier { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; white-space: nowrap; border: 1px solid var(--border); }
-.t-leader { background: var(--accent); color: var(--on-accent); border-color: transparent; }
-.t-core { background: var(--ink); color: var(--surface-1); border-color: transparent; }
-.t-main { color: var(--text-primary); border-color: var(--ink); }
-.t-contrib { color: var(--text-secondary); }
+.tier { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; white-space: nowrap; border: 1px solid transparent; }
+.t-leader { background: var(--tier-leader-bg); color: var(--tier-leader-fg); font-weight: 700; }
+.t-core { background: var(--tier-core-bg); color: var(--tier-core-fg); font-weight: 700; }
+.t-main { background: var(--tier-main-bg); color: var(--tier-main-fg); font-weight: 700; }
+.t-contrib { background: var(--tier-contrib-bg); color: var(--tier-contrib-fg); font-weight: 700; }
 td.strong { font-weight: 700; }
 .role-edit + .role-edit { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--grid); }
 .role-head { font-weight: 700; font-size: 14px; }
