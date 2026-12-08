@@ -17,7 +17,7 @@ input[type="text"], textarea {
   padding: 8px;
 }
 textarea { resize: vertical; }
-textarea.output { min-height: 420px; line-height: 1.7; background: var(--surface-1); border-left: 4px solid var(--ink); }
+textarea.output { min-height: 420px; line-height: 1.7; background: var(--surface-1); }
 
 .radio-group { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .radio-group label { display: flex; gap: 6px; align-items: center; }
