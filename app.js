@@ -19,9 +19,10 @@ const MAX_HL = 3; // 重ね合わせグラフで強調できる人数
 
 const state = {
   idx: { power: null, arena: null, vs: null }, // 選択中の週（null = 最新）
-  query: "",
   hl: {}, // グラフごとの強調メンバー { power: [{ key, slot }], ... }。slot は色番号（人に固定）
+  cmpOpen: false, // 「推移をグラフで比べる」を開いているか
 };
+const ME_KEY = "me"; // 名前検索で最後に開いたメンバー（この端末にだけ保存）
 
 // ---------- ユーティリティ ----------
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -34,7 +35,8 @@ const nameOf = (key) => DATA.members[key]?.name ?? key;
 const sum = (rows, f) => rows.reduce((s, r) => s + f(r), 0);
 const firstByKey = (rows) => { const m = new Map(); for (const r of rows) if (!m.has(r.key)) m.set(r.key, r); return m; };
 const options = (items, sel) => items.map((label, i) => `<option value="${i}"${i === sel ? " selected" : ""}>${esc(label)}</option>`).join("");
-const matches = (r, q) => !q || (r.name + " " + nameOf(r.key)).toLowerCase().includes(q);
+// 名前の照合用（大文字小文字・全角半角・空白の違いを無視）
+const norm = (s) => String(s).normalize("NFKC").toLowerCase().replace(/\s+/g, "");
 
 function deltaPower(cur, prev) {
   if (prev == null) return `<span class="new">NEW</span>`;
@@ -121,9 +123,11 @@ function addHighlight(kind, key) {
   return true;
 }
 
+// 表の下に折りたたんで置く。開いたときに描く（閉じた状態ではグラフの大きさが決まらないため）
 function overlayHtml(kind) {
   return `
-    <h2>メンバー全員の${OVERLAY[kind].label}の推移</h2>
+    <details class="compare" id="cmp"${state.cmpOpen ? " open" : ""}>
+    <summary>${OVERLAY[kind].label}の推移をグラフで比べる</summary>
     <div class="card">
       <div class="chart-box tall"><canvas id="overlay"></canvas></div>
       <div class="hl-bar">
@@ -135,8 +139,65 @@ function overlayHtml(kind) {
         <input id="hl-input" list="hl-list" placeholder="${hlOf(kind).length >= MAX_HL ? `強調は${MAX_HL}人までです（×で外せます）` : "強調するメンバーを追加（名前を入力）"}" ${hlOf(kind).length >= MAX_HL ? "disabled" : ""}>
         <datalist id="hl-list">${Object.entries(DATA.members).map(([, m]) => `<option value="${esc(m.name)}">`).join("")}</datalist>
       </div>
-      <p class="note">グレーの点をタップすると、その人を強調表示に追加できます。${DATA[kind].length < 2 ? "2週分以上たまると、強調した人の点が線でつながります。" : ""}</p>
+      <p class="note">グレーの点はほかのメンバーです。点をタップすると、その人も色付きの線で表示します（3人まで）。${DATA[kind].length < 2 ? "2週分以上たまると、点が線でつながります。" : ""}</p>
+    </div>
+    </details>`;
+}
+
+function bindOverlay(kind, rerender) {
+  const box = document.getElementById("cmp");
+  if (!box) return;
+  if (box.open) drawOverlay(kind, rerender);
+  box.ontoggle = () => {
+    state.cmpOpen = box.open;
+    if (box.open && !charts.length) drawOverlay(kind, rerender);
+  };
+}
+
+// ---------- 名前検索（各タブの一番上。候補をタップするとその人のページへ） ----------
+function findHtml() {
+  let me = null;
+  try { me = localStorage.getItem(ME_KEY); } catch { /* 読めなければ表示しない */ }
+  const meLink = me && DATA.members[me] && !DATA.members[me].left
+    ? `<p class="note">前回見たページ: <a href="${memberLink(me)}">${esc(nameOf(me))}</a></p>` : "";
+  return `
+    <div class="find">
+      <label for="find" class="find-label">自分の名前で探す</label>
+      <input id="find" type="search" placeholder="ゲーム内の名前を入力" autocomplete="off">
+      <div id="find-hits" class="find-hits"></div>
+      ${meLink}
     </div>`;
+}
+function findHits(q) {
+  const n = norm(q);
+  if (!n) return [];
+  return Object.entries(DATA.members)
+    .filter(([k, m]) => !m.left && (norm(m.name).includes(n) || norm(k).includes(n)))
+    .sort(([, a], [, b]) => (norm(a.name).startsWith(n) ? 0 : 1) - (norm(b.name).startsWith(n) ? 0 : 1))
+    .map(([k]) => k);
+}
+function bindFind() {
+  const input = document.getElementById("find");
+  const out = document.getElementById("find-hits");
+  if (!input) return;
+  const go = (key) => {
+    try { localStorage.setItem(ME_KEY, key); } catch { /* 保存できなくても移動はする */ }
+    location.hash = memberLink(key);
+  };
+  input.oninput = () => {
+    const hits = findHits(input.value);
+    if (!input.value.trim()) { out.innerHTML = ""; return; }
+    out.innerHTML = hits.length
+      ? hits.slice(0, 8).map((k) => `<button type="button" class="hit" data-key="${esc(k)}">${esc(nameOf(k))}</button>`).join("")
+        + (hits.length > 8 ? `<span class="muted small">ほか${hits.length - 8}人（もう少し入力してください）</span>` : "")
+      : `<span class="muted small">見つかりません。ゲーム内の名前の一部を入力してください。</span>`;
+    out.querySelectorAll(".hit").forEach((b) => { b.onclick = () => go(b.dataset.key); });
+  };
+  input.onkeydown = (e) => {
+    if (e.key !== "Enter") return;
+    const hits = findHits(input.value);
+    if (hits.length === 1) go(hits[0]);
+  };
 }
 
 function drawOverlay(kind, rerender) {
@@ -199,31 +260,17 @@ function drawOverlay(kind, rerender) {
 }
 
 // ---------- 個人戦力・競技場戦力ランキング ----------
-function renderPowerKind(kind) {
+// 表（画面とPDF用の印刷ページで共通）
+function powerTable(kind, idx) {
   const list = DATA[kind];
-  const label = KINDS[kind].label;
-  if (!list.length) { app.innerHTML = `<p class="muted">まだ${label}のデータがありません。</p>`; return; }
-  const idx = state.idx[kind] ?? list.length - 1;
-  const snap = list[idx];
   const prev = idx > 0 ? firstByKey(list[idx - 1].rows) : null;
-  const q = state.query.trim().toLowerCase();
-  const rows = snap.rows.filter((r) => matches(r, q));
-  const rerender = () => { clearCharts(); renderPowerKind(kind); };
-
-  app.innerHTML = `
-    ${overlayHtml(kind)}
-    <h2>${label}ランキング</h2>
-    <div class="toolbar">
-      <select id="sel">${options(list.map((p) => `${p.date}（土）時点`), idx)}</select>
-      <input id="q" type="search" placeholder="名前で検索" value="${esc(state.query)}">
-    </div>
-    <div class="card">
+  return `
       <table>
         <thead><tr>
-          <th>順位</th><th>名前</th><th class="num hide-sm">HQ</th><th class="num">${label}</th>
+          <th>順位</th><th>名前</th><th class="num hide-sm">HQ</th><th class="num">${KINDS[kind].label}</th>
           <th class="num">先週比</th><th class="num">順位変動</th>
         </tr></thead>
-        <tbody>${rows.map((r) => {
+        <tbody>${list[idx].rows.map((r) => {
           const p = prev?.get(r.key);
           return `<tr class="link" data-key="${esc(r.key)}">
             <td class="rank${r.rank <= 3 ? " top" : ""}">${r.rank}</td>
@@ -234,44 +281,43 @@ function renderPowerKind(kind) {
             <td class="num">${idx === 0 ? "-" : deltaRank(r.rank, p?.rank)}</td>
           </tr>`;
         }).join("")}</tbody>
-      </table>
-      ${rows.length === 0 ? `<p class="muted">該当するメンバーがいません。</p>` : ""}
-    </div>
-    <p class="note">名前をタップすると、その人の推移が見られます。${idx === 0 ? "先週比は2週目のデータから表示されます。" : ""}</p>`;
+      </table>`;
+}
 
-  drawOverlay(kind, rerender);
+function renderPowerKind(kind) {
+  const list = DATA[kind];
+  const label = KINDS[kind].label;
+  if (!list.length) { app.innerHTML = `<p class="muted">まだ${label}のデータがありません。</p>`; return; }
+  const idx = state.idx[kind] ?? list.length - 1;
+  const rerender = () => { const y = window.scrollY; clearCharts(); renderPowerKind(kind); window.scrollTo(0, y); };
+
+  app.innerHTML = `
+    ${findHtml()}
+    <h2>${label}ランキング</h2>
+    <p class="lead">毎週土曜 09:00 JST（00:00 UTC）時点の${label}の順位です。名前をタップすると、その人の推移が見られます。</p>
+    <div class="toolbar">
+      <select id="sel" aria-label="表示する週">${options(list.map((p) => `${p.date}（土）時点`), idx)}</select>
+      ${pdfLink(`${kind}-${list[idx].date}`)}
+    </div>
+    <div class="card">${powerTable(kind, idx)}
+    </div>
+    ${idx === 0 ? `<p class="note">先週比は2週目のデータから表示されます。</p>` : ""}
+    ${overlayHtml(kind)}`;
+
+  bindFind();
+  bindOverlay(kind, rerender);
   bindTable();
   document.getElementById("sel").onchange = (e) => { state.idx[kind] = Number(e.target.value); rerender(); };
-  bindSearch(rerender);
 }
 
 // ---------- 同盟対決ランキング ----------
-function renderVs() {
+function vsTable(idx) {
   const list = DATA.vs;
-  if (!list.length) { app.innerHTML = `<p class="muted">まだデータがありません。</p>`; return; }
-  const idx = state.idx.vs ?? list.length - 1;
-  const week = list[idx];
   const prev = idx > 0 ? firstByKey(list[idx - 1].rows) : null;
-  const q = state.query.trim().toLowerCase();
-  const rows = week.rows.filter((r) => matches(r, q));
-  const total = sum(week.rows, (r) => r.points);
-  const rerender = () => { clearCharts(); renderVs(); };
-
-  app.innerHTML = `
-    ${overlayHtml("vs")}
-    <h2>同盟対決ランキング</h2>
-    <div class="toolbar">
-      <select id="sel">${options(list.map((v) => `${md(v.start)}〜${md(v.end)}`), idx)}</select>
-      <input id="q" type="search" placeholder="名前で検索" value="${esc(state.query)}">
-    </div>
-    <div class="tiles">
-      <div class="tile"><div class="label">参加人数</div><div class="value">${week.rows.length}人</div></div>
-      <div class="tile"><div class="label">合計ポイント</div><div class="value">${fmtM(total / 1e6)}</div></div>
-    </div>
-    <div class="card">
+  return `
       <table>
         <thead><tr><th>順位</th><th>名前</th><th class="num">ポイント</th><th class="num">順位変動</th></tr></thead>
-        <tbody>${rows.map((r) => {
+        <tbody>${list[idx].rows.map((r) => {
           const p = prev?.get(r.key);
           return `<tr class="link" data-key="${esc(r.key)}">
             <td class="rank${r.rank <= 3 ? " top" : ""}">${r.rank}</td>
@@ -280,14 +326,37 @@ function renderVs() {
             <td class="num">${idx === 0 ? "-" : deltaRank(r.rank, p?.rank)}</td>
           </tr>`;
         }).join("")}</tbody>
-      </table>
-      ${rows.length === 0 ? `<p class="muted">該当するメンバーがいません。</p>` : ""}
-    </div>`;
+      </table>`;
+}
 
-  drawOverlay("vs", rerender);
+function renderVs() {
+  const list = DATA.vs;
+  if (!list.length) { app.innerHTML = `<p class="muted">まだデータがありません。</p>`; return; }
+  const idx = state.idx.vs ?? list.length - 1;
+  const week = list[idx];
+  const total = sum(week.rows, (r) => r.points);
+  const rerender = () => { const y = window.scrollY; clearCharts(); renderVs(); window.scrollTo(0, y); };
+
+  app.innerHTML = `
+    ${findHtml()}
+    <h2>同盟対決ランキング</h2>
+    <p class="lead">1週間（月〜土）の同盟対決で獲得したポイントの順位です。名前をタップすると、その人の推移が見られます。</p>
+    <div class="toolbar">
+      <select id="sel" aria-label="表示する週">${options(list.map((v) => `${md(v.start)}〜${md(v.end)}`), idx)}</select>
+      ${pdfLink(`vs-${week.start}`)}
+    </div>
+    <div class="tiles">
+      <div class="tile"><div class="label">参加人数</div><div class="value">${week.rows.length}人</div></div>
+      <div class="tile"><div class="label">合計ポイント</div><div class="value">${fmtM(total / 1e6)}</div></div>
+    </div>
+    <div class="card">${vsTable(idx)}
+    </div>
+    ${overlayHtml("vs")}`;
+
+  bindFind();
+  bindOverlay("vs", rerender);
   bindTable();
   document.getElementById("sel").onchange = (e) => { state.idx.vs = Number(e.target.value); rerender(); };
-  bindSearch(rerender);
 }
 
 // ---------- 同盟全体 ----------
@@ -352,30 +421,14 @@ const TIERS = {
 const fmtS = (v) => v.toFixed(1);
 const badge = (t) => `<span class="tier ${TIERS[t].cls}">${TIERS[t].label}</span>`;
 
-// 盟主・R4の選択（除外する人）。初期値は season1.csv。画面で変えた内容はこの端末に保存する
-const S1_KEY = "season1-selection";
-function s1Selection(S) {
-  const def = JSON.stringify([S.r5, S.r4]);
-  if (!state.s1) {
-    let saved = null;
-    try { saved = JSON.parse(localStorage.getItem(S1_KEY)); } catch { /* 読めなければ初期値 */ }
-    const ok = saved && saved.def === def; // season1.csv が変わったら保存分は使わない
-    state.s1 = { def, r5: ok ? saved.r5 : [...S.r5], r4: ok ? saved.r4 : [...S.r4] };
-  }
-  return state.s1;
-}
-function s1Save() {
-  try { localStorage.setItem(S1_KEY, JSON.stringify(state.s1)); } catch { /* 保存できなくても表示は続ける */ }
-}
-
-// 選択に応じて区分を割り当てる
-function s1Assign(S, sel) {
-  const r5 = new Set(sel.r5);
-  const r4 = new Set(sel.r4);
+// 区分を割り当てる。盟主・R4の名前は season1.csv（build.mjs が data.json の season1.r5 / r4 に入れる）
+function s1Assign(S) {
+  const r5 = new Set(S.r5);
+  const r4 = new Set(S.r4);
   const byKey = new Map(S.rows.map((r) => [r.key, r]));
   const leaders = [
-    ...sel.r5.filter((k) => byKey.has(k)).map((k) => ({ ...byKey.get(k), role: "R5", tier: "leader" })),
-    ...sel.r4.filter((k) => byKey.has(k) && !r5.has(k)).map((k) => ({ ...byKey.get(k), role: "R4", tier: "core" })).sort((a, b) => b.total - a.total),
+    ...S.r5.filter((k) => byKey.has(k)).map((k) => ({ ...byKey.get(k), role: "R5", tier: "leader" })),
+    ...S.r4.filter((k) => byKey.has(k) && !r5.has(k)).map((k) => ({ ...byKey.get(k), role: "R4", tier: "core" })).sort((a, b) => b.total - a.total),
   ];
   const others = S.rows.filter((r) => !r5.has(r.key) && !r4.has(r.key)).map((r, i) => ({
     ...r,
@@ -386,43 +439,21 @@ function s1Assign(S, sel) {
   return { leaders, others, ties };
 }
 
-function s1RoleEditor(role, keys, S) {
-  const label = role === "R5" ? "盟主" : "R4";
-  const want = role === "R5" ? 1 : 8;
-  return `
-    <div class="role-edit">
-      <div class="role-head">${label} <span class="muted small">${keys.length}名${keys.length !== want ? `（基準は${want}名）` : ""}</span></div>
-      <div class="hl-bar">
-        ${keys.map((k) => `<span class="chip">${esc(nameOf(k))}<button type="button" class="chip-x" data-unsel="${esc(k)}" aria-label="${esc(nameOf(k))}を${label}から外す">×</button></span>`).join("")}
-      </div>
-      <div class="hl-add">
-        <input data-add="${role}" list="s1-cand" placeholder="${label}に追加（名前を入力）">
-      </div>
-    </div>`;
-}
-
 // 総合点・個人戦力・同盟対決のセル（両方の表で共通）
 const s1Cells = (r) => `
   <td class="num strong">${fmtS(r.total)}</td>
   <td class="num">${r.powerRank}位<span class="muted small">（${fmtS(r.powerScore)}点）</span><div class="muted small">${fmtM(r.power)}</div></td>
   <td class="num">${r.vsRank}位<span class="muted small">（${fmtS(r.vsScore)}点）</span><div class="muted small">${fmtM(r.vsPoints / 1e6)}</div></td>`;
 
-function renderSeason1() {
-  const S = DATA.season1;
-  if (!S) { app.innerHTML = `<p class="muted">まだデータがありません。</p>`; return; }
-  const sel = s1Selection(S);
-  const { leaders, others, ties } = s1Assign(S, sel);
-  const q = state.query.trim().toLowerCase();
-  const shown = others.filter((r) => matches(r, q));
+// 区分の説明と表（画面とPDF用の印刷ページで共通）
+function season1Html(S) {
+  const { leaders, others, ties } = s1Assign(S);
   const all = [...leaders, ...others];
   const count = (t) => all.filter((r) => r.tier === t).length;
   const weeks = S.weeks.length ? S.weeks.map((w) => `${md(w.start)}〜${md(w.end)}`).join("、") : "まだありません";
-  const rerender = () => renderSeason1();
   const cuts = new Set([S.coreFromR3, S.coreFromR3 + S.main]); // この順番の行の上に区切り線
-  const changed = JSON.stringify([sel.r5, sel.r4]) !== sel.def;
-  const taken = new Set([...sel.r5, ...sel.r4]);
 
-  app.innerHTML = `
+  return `
     <h2>シーズン1 決算報酬 区分（暫定）</h2>
     <div class="card">
       <p class="note" style="margin:0">現時点のデータで計算した暫定の区分です。最終的な区分はシーズン終了（${md(S.end)}）時点のデータで決まります。</p>
@@ -433,14 +464,6 @@ function renderSeason1() {
         <li>同盟対決の累計: ${weeks}</li>
         <li>R4はコアメンバー確定です。R3〜R1は総合点の上位${S.coreFromR3}名がコア、次の${S.main}名がメイン、それ以外が貢献メンバーです。</li>
       </ul>
-    </div>
-    <h2>盟主・R4の選択（総合点ランキングから除外）</h2>
-    <div class="card">
-      ${s1RoleEditor("R5", sel.r5, S)}
-      ${s1RoleEditor("R4", sel.r4, S)}
-      <datalist id="s1-cand">${S.rows.filter((r) => !taken.has(r.key)).map((r) => `<option value="${esc(nameOf(r.key))}">`).join("")}</datalist>
-      <p class="note">×で外すとR3〜R1として計算されます。変更はこの端末にだけ保存され、ほかの人の画面には影響しません。
-        ${changed ? `<button type="button" id="s1-reset" class="link-btn">初期設定に戻す</button>` : ""}</p>
     </div>
     <div class="tiles">
       ${Object.entries(TIERS).map(([t, { label }]) => `<div class="tile"><div class="label">${t === "leader" ? label : label + "メンバー"}</div><div class="value">${count(t)}人</div></div>`).join("")}
@@ -454,41 +477,34 @@ function renderSeason1() {
       </table>
       <p class="note">盟主・R4の総合点は参考値です（区分には影響しません）。</p></div>` : ""}
     <h2>R3〜R1 総合点ランキング</h2>
-    <div class="toolbar"><input id="q" type="search" placeholder="名前で検索" value="${esc(state.query)}"></div>
     <div class="card">
       <table class="s1">
         <thead><tr>
           <th>順位</th><th>名前</th><th>区分</th><th class="num">総合点</th>
           <th class="num">個人戦力</th><th class="num">同盟対決累計</th>
         </tr></thead>
-        <tbody>${others.map((r, i) => !matches(r, q) ? "" : `<tr class="link${!q && cuts.has(i) ? " cut" : ""}" data-key="${esc(r.key)}">
+        <tbody>${others.map((r, i) => `<tr class="link${cuts.has(i) ? " cut" : ""}" data-key="${esc(r.key)}">
           <td class="rank${r.place <= 3 ? " top" : ""}">${r.place}</td>
           <td class="name">${esc(nameOf(r.key))}</td>
           <td>${badge(r.tier)}</td>${s1Cells(r)}
         </tr>`).join("")}</tbody>
       </table>
-      ${shown.length === 0 ? `<p class="muted">該当するメンバーがいません。</p>` : ""}
     </div>
     <p class="note">個人戦力・同盟対決の順位は同盟全体（${S.n}人）での順位で、同じ値の人は同じ順位です。途中加入・途中離脱による補正はありません。</p>
     ${ties.length ? `<p class="warn">区分の境目（${ties.map((b) => `${b}番目と${b + 1}番目`).join("、")}）が同点です。表では個人戦力の順位が高い人を上にしています。</p>` : ""}`;
+}
 
+function renderSeason1() {
+  const S = DATA.season1;
+  if (!S) { app.innerHTML = `<p class="muted">まだデータがありません。</p>`; return; }
+  const pdf = pdfLink(`season1-${S.powerDate}`);
+  app.innerHTML = `
+    ${findHtml()}
+    ${pdf ? `<div class="toolbar">${pdf}</div>` : ""}
+    ${season1Html(S)}`;
+
+  bindFind();
   bindTable();
-  bindSearch(rerender);
-  const update = () => { s1Save(); const y = window.scrollY; rerender(); window.scrollTo(0, y); };
-  app.querySelectorAll("[data-unsel]").forEach((b) => {
-    b.onclick = () => { const k = b.dataset.unsel; sel.r5 = sel.r5.filter((x) => x !== k); sel.r4 = sel.r4.filter((x) => x !== k); update(); };
-  });
-  app.querySelectorAll("[data-add]").forEach((input) => {
-    input.onchange = () => {
-      const v = input.value.trim().toLowerCase();
-      const hit = S.rows.find((r) => nameOf(r.key).toLowerCase() === v && !taken.has(r.key));
-      if (!hit) return;
-      (input.dataset.add === "R5" ? sel.r5 : sel.r4).push(hit.key);
-      update();
-    };
-  });
-  const reset = document.getElementById("s1-reset");
-  if (reset) reset.onclick = () => { sel.r5 = [...S.r5]; sel.r4 = [...S.r4]; update(); };
 }
 
 // ---------- メンバー個別 ----------
@@ -513,6 +529,15 @@ function renderMember(key) {
   };
   const labelsOf = (kind) => hist[kind].map((x) => md(x.date));
   const hq = cur.power?.r.hq ?? cur.arena?.r.hq;
+  // シーズン1の暫定区分（盟主・R4は区分だけ、R3〜R1は総合点の順位も出す）
+  let s1 = null;
+  if (DATA.season1 && !DATA.members[key]?.left) {
+    const { leaders, others } = s1Assign(DATA.season1);
+    const l = leaders.find((r) => r.key === key);
+    const o = others.find((r) => r.key === key);
+    if (l) s1 = { tier: l.tier, sub: l.role === "R5" ? "盟主" : "R4" };
+    else if (o) s1 = { tier: o.tier, sub: `R3〜R1で${o.place}位（総合点 ${fmtS(o.total)}）` };
+  }
 
   app.innerHTML = `
     <a class="back" href="javascript:history.back()">← 戻る</a>
@@ -523,6 +548,7 @@ function renderMember(key) {
         <div class="tile"><div class="label">${label}</div><div class="value">${cur[k] ? fmtM(cur[k].r.power) : "-"}</div><div class="sub">${cur[k] ? `${cur[k].r.rank}位（${cur[k].date}）` : ""}</div></div>`).join("")}
       <div class="tile"><div class="label">HQレベル</div><div class="value">${hq ?? "-"}</div></div>
       <div class="tile"><div class="label">直近の同盟対決</div><div class="value">${curVs ? curVs.r.rank + "位" : "-"}</div><div class="sub">${curVs ? fmtInt(curVs.r.points) + " pt" : ""}</div></div>
+      ${s1 ? `<div class="tile"><div class="label"><a href="#/season1">シーズン1 区分（暫定）</a></div><div class="value">${badge(s1.tier)}</div><div class="sub">${s1.sub}</div></div>` : ""}
     </div>
     ${Object.entries(KINDS).map(([k, { label }]) => `
       <h2>${label}の推移（M）</h2>
@@ -552,22 +578,37 @@ function renderMember(key) {
   drawChart("m-vs", "bar", vh.map((x) => `${md(x.v.start)}週`), [{ label: "VS", data: vh.map((x) => (x.r ? Math.round(x.r.points / 1e5) / 10 : null)) }], { unit: "M" });
 }
 
+// ---------- PDF（build-pdf.mjs が pdf/ に作る。pdf/index.json にあるものだけリンクを出す） ----------
+let PDFS = new Set();
+const pdfLink = (name) => PDFS.has(name)
+  ? `<a class="dl" href="pdf/${encodeURIComponent(name)}.pdf" download>PDFで保存</a>` : "";
+
+// 印刷ページ（#/print/種類/日付）。build-pdf.mjs がこのページをPDFにする
+function renderPrint(kind, date) {
+  document.body.classList.add("print");
+  const head = (title, sub) => `<h1 class="print-title">同盟ランキング｜${title}</h1><p class="print-sub">${sub}</p>`;
+  const gen = `<p class="note">データ更新: ${new Date(DATA.generatedAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })} JST</p>`;
+  if (KINDS[kind]) {
+    const idx = DATA[kind].findIndex((p) => p.date === date);
+    if (idx < 0) { app.innerHTML = `<p>データがありません。</p>`; return; }
+    app.innerHTML = head(`${KINDS[kind].label}ランキング`, `${date}（土）09:00 JST（00:00 UTC）時点 ／ ${DATA[kind][idx].rows.length}人`) + powerTable(kind, idx) + gen;
+  } else if (kind === "vs") {
+    const idx = DATA.vs.findIndex((v) => v.start === date);
+    if (idx < 0) { app.innerHTML = `<p>データがありません。</p>`; return; }
+    const w = DATA.vs[idx];
+    app.innerHTML = head("同盟対決ランキング", `${w.start} 〜 ${w.end} ／ ${w.rows.length}人 ／ 合計 ${fmtM(sum(w.rows, (r) => r.points) / 1e6)}`) + vsTable(idx) + gen;
+  } else if (kind === "season1" && DATA.season1) {
+    app.innerHTML = head("シーズン1 区分（暫定）", `個人戦力 ${DATA.season1.powerDate}（土）時点`) + season1Html(DATA.season1) + gen;
+  } else {
+    app.innerHTML = `<p>データがありません。</p>`;
+  }
+  document.body.dataset.ready = "1";
+}
+
 // ---------- 共通の操作 ----------
 function bindTable() {
   app.querySelectorAll("tr.link").forEach((tr) => { tr.onclick = () => { location.hash = memberLink(tr.dataset.key); }; });
 }
-function bindSearch(rerender) {
-  document.getElementById("q").oninput = (e) => {
-    state.query = e.target.value;
-    const y = window.scrollY;
-    rerender();
-    window.scrollTo(0, y);
-    const n = document.getElementById("q");
-    n.focus();
-    n.setSelectionRange(n.value.length, n.value.length);
-  };
-}
-
 // ---------- ルーティング ----------
 function route() {
   clearCharts();
@@ -575,6 +616,7 @@ function route() {
   const tab = page === "member" ? null : page;
   document.querySelectorAll(".tabs a").forEach((a) => a.classList.toggle("active", a.dataset.tab === tab));
   if (page !== "member") window.scrollTo(0, 0);
+  if (page === "print") return renderPrint(arg, location.hash.split("/")[3]);
   if (page === "member") renderMember(decodeURIComponent(arg ?? ""));
   else if (page === "vs") renderVs();
   else if (page === "alliance") renderAlliance();
@@ -583,22 +625,18 @@ function route() {
   else renderPowerKind("power");
 }
 
-let lastTab = null;
-window.addEventListener("hashchange", () => {
-  const page = location.hash.split("/")[1];
-  if (page !== lastTab && page !== "member") state.query = "";
-  if (page !== "member") lastTab = page;
-  route();
-});
+window.addEventListener("hashchange", route);
 
+// pdf/index.json はなくてもよい（PDFをまだ作っていなければボタンを出さない）
+const pdfList = fetch("pdf/index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
 fetch("data.json", { cache: "no-cache" })
   .then((r) => r.json())
-  .then((d) => {
+  .then(async (d) => {
+    PDFS = new Set(await pdfList);
     DATA = d;
     DATA.arena ??= [];
     state.hl = {};
     document.getElementById("updated").textContent = `データ更新: ${new Date(d.generatedAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })} JST`;
-    lastTab = location.hash.split("/")[1] || "power";
     route();
   })
   .catch(() => { app.innerHTML = `<p class="muted">データを読み込めませんでした。</p>`; });

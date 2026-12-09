@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
 
 const WEB = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(WEB, "..");
@@ -287,7 +288,7 @@ function buildSeason1() {
       total: r2(ps * SEASON1.wPower + vsc * SEASON1.wVs),
     };
   });
-  // 総合点の高い順。盟主・R4の除外と区分の割り当ては画面側（app.js）で行う
+  // 総合点の高い順。盟主・R4の除外と区分の割り当ては画面側（app.js の s1Assign）で行う
   rows.sort((a, b) => b.total - a.total || a.powerRank - b.powerRank);
   const pick = (role) => [...roles].filter(([k, v]) => v === role && poolKeys.has(k)).map(([k]) => k);
   return {
@@ -295,7 +296,7 @@ function buildSeason1() {
     powerDate: base.date,
     weeks: weeks.map((w) => ({ start: w.start, end: w.end })),
     n: N,
-    r5: pick("R5"), // 初期値（season1.csv）。画面で選び直せる
+    r5: pick("R5"), // season1.csv の盟主・R4
     r4: pick("R4"),
     rows,
   };
@@ -310,4 +311,12 @@ console.log(`data.json を作成しました（個人戦力 ${power.length}週�
 if (warnings.length) {
   console.log(`\n確認してほしい点（${warnings.length}件）:`);
   for (const w of warnings) console.log(`  - ${w}`);
+}
+
+// ---- ランキングのPDF（pdf/）。Edge / Chrome がなければ作らずに終わる ----
+console.log("");
+try {
+  execFileSync(process.execPath, [path.join(WEB, "build-pdf.mjs"), ...process.argv.slice(2)], { stdio: "inherit" });
+} catch {
+  console.log("PDF: 作成中にエラーが出ました。node web/build-pdf.mjs を単独で実行して確認してください。");
 }

@@ -166,6 +166,28 @@ td.name { word-break: break-all; }
   .site-header h1 { font-size: 18px; }
 }
 
+/* ---------- 名前検索（各タブの一番上） ---------- */
+.find { background: var(--surface-1); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 24px; }
+.find-label { display: block; font-weight: 700; font-size: 14px; margin-bottom: 6px; }
+.find input { width: 100%; font-size: 16px; } /* 16px 未満だと iPhone で入力時に拡大される */
+.find-hits { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+.find-hits:empty { display: none; }
+.hit {
+  font: inherit; font-size: 14px; padding: 6px 12px; cursor: pointer;
+  border: 1px solid var(--accent); border-radius: 999px; background: var(--surface-1); color: var(--accent);
+}
+.hit:hover { background: var(--accent); color: var(--on-accent); }
+.lead { font-size: 13px; color: var(--text-secondary); margin: -4px 0 10px; }
+.tile .value .tier { font-size: 15px; vertical-align: middle; }
+
+/* ---------- 推移をグラフで比べる（折りたたみ） ---------- */
+.compare { margin-top: 24px; }
+.compare summary {
+  cursor: pointer; font-weight: 700; padding: 10px 14px; margin-bottom: 8px;
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius);
+}
+.compare summary:hover { background: var(--surface-2); }
+
 /* ---------- グラフの強調メンバー ---------- */
 .hl-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .chip {
@@ -193,12 +215,36 @@ td.name { word-break: break-all; }
 .t-main { background: var(--tier-main-bg); color: var(--tier-main-fg); font-weight: 700; }
 .t-contrib { background: var(--tier-contrib-bg); color: var(--tier-contrib-fg); font-weight: 700; }
 td.strong { font-weight: 700; }
-.role-edit + .role-edit { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--grid); }
-.role-head { font-weight: 700; font-size: 14px; }
-.role-edit .hl-bar { margin-top: 6px; }
-.link-btn { border: 0; background: none; color: var(--accent); font: inherit; padding: 0; cursor: pointer; text-decoration: underline; }
 table.s1 tr.cut td { border-top: 2px solid var(--text-secondary); }
 @media (max-width: 520px) { table.s1 td .small { display: block; } }
+
+/* ---------- PDFで保存ボタン ---------- */
+.dl {
+  display: inline-flex; align-items: center; padding: 7px 12px;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1);
+  color: var(--text-primary); font-size: 14px; white-space: nowrap;
+}
+.dl::before { content: "↓"; margin-right: 6px; color: var(--accent); font-weight: 700; }
+.dl:hover { background: var(--surface-2); text-decoration: none; }
+
+/* ---------- 印刷ページ（#/print/…。build-pdf.mjs がPDFにする） ---------- */
+@page { size: A4; margin: 12mm 12mm 14mm; }
+body.print { background: #fff; color: #1d2427; font-size: 11px; line-height: 1.4; color-scheme: light; }
+body.print .site-header, body.print .site-footer { display: none; }
+body.print main { max-width: none; padding: 0; }
+body.print .print-title { font-size: 18px; margin: 0 0 2px; }
+body.print .print-sub { font-size: 12px; color: #5c676b; margin: 0 0 10px; }
+body.print h2 { font-size: 14px; margin: 14px 0 6px; }
+body.print .card { border: 0; padding: 0; margin-bottom: 10px; background: none; }
+body.print th, body.print td { padding: 3px 6px; }
+body.print th { white-space: nowrap; }
+body.print td.rank.top { color: #c2410c; }
+body.print .hide-sm { display: table-cell; }
+body.print .tiles { margin-bottom: 8px; }
+body.print .tile .value { font-size: 16px; }
+body.print tr { break-inside: avoid; }
+body.print thead { display: table-header-group; } /* ページをまたいでも見出し行を繰り返す */
+body.print .tier, body.print td.rank, body.print .up, body.print .down { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
