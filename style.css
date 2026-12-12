@@ -237,8 +237,11 @@ body.print .print-sub { font-size: 12px; color: #5c676b; margin: 0 0 10px; }
 body.print h2 { font-size: 14px; margin: 14px 0 6px; }
 body.print .card { border: 0; padding: 0; margin-bottom: 10px; background: none; }
 body.print th, body.print td { padding: 2px 5px; }
-body.print .print-cols { display: flex; gap: 14px; align-items: flex-start; }
-body.print .print-cols > table { flex: 1 1 0; min-width: 0; }
+/* 左右の表の切れ目: 表内の列間より広い余白＋縦線 */
+body.print .print-cols { display: flex; align-items: flex-start; }
+body.print .print-col { flex: 1 1 0; min-width: 0; }
+body.print .print-col + .print-col { margin-left: 16px; padding-left: 16px; border-left: 1.5px solid #9aa3a7; align-self: stretch; }
+body.print .print-col > table { width: 100%; }
 body.print td.name { white-space: nowrap; }
 /* シーズン1: 順位（点）と値を1行にまとめ、行の高さを詰める */
 body.print table.s1 td { white-space: nowrap; }

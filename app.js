@@ -621,7 +621,12 @@ function splitPrintColumns(minRows = 30) {
     const wrap = document.createElement("div");
     wrap.className = "print-cols";
     t.replaceWith(wrap);
-    wrap.append(t, t2);
+    for (const tbl of [t, t2]) {
+      const col = document.createElement("div");
+      col.className = "print-col";
+      col.appendChild(tbl);
+      wrap.appendChild(col);
+    }
   });
 }
 
