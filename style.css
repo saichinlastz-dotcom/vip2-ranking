@@ -236,7 +236,16 @@ body.print .print-title { font-size: 18px; margin: 0 0 2px; }
 body.print .print-sub { font-size: 12px; color: #5c676b; margin: 0 0 10px; }
 body.print h2 { font-size: 14px; margin: 14px 0 6px; }
 body.print .card { border: 0; padding: 0; margin-bottom: 10px; background: none; }
-body.print th, body.print td { padding: 3px 6px; }
+body.print th, body.print td { padding: 2px 5px; }
+body.print .print-cols { display: flex; gap: 14px; align-items: flex-start; }
+body.print .print-cols > table { flex: 1 1 0; min-width: 0; }
+body.print td.name { white-space: nowrap; }
+/* シーズン1: 順位（点）と値を1行にまとめ、行の高さを詰める */
+body.print table.s1 td { white-space: nowrap; }
+body.print table.s1 td div.small { display: inline; }
+body.print table.s1 td div.small::before { content: " ／ "; }
+body.print table.s1 .tier { padding-top: 0; padding-bottom: 0; }
+body.print .rules { font-size: 11px; }
 body.print th { white-space: nowrap; }
 body.print td.rank.top { color: #c2410c; }
 body.print .hide-sm { display: table-cell; }

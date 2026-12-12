@@ -602,7 +602,49 @@ function renderPrint(kind, date) {
   } else {
     app.innerHTML = `<p>データがありません。</p>`;
   }
-  document.body.dataset.ready = "1";
+  splitPrintColumns();
+  // Webフォントの読み込みで高さが変わるので、読み込み後に縮小率を決める
+  document.fonts.ready.then(() => { fitOnePage(); document.body.dataset.ready = "1"; });
+}
+
+// 長い表は行を半分に分け、左右2列に並べる（見出し行は両方に付ける）
+function splitPrintColumns(minRows = 30) {
+  app.querySelectorAll("table").forEach((t) => {
+    const rows = [...(t.tBodies[0]?.rows ?? [])];
+    if (rows.length < minRows) return;
+    const half = Math.ceil(rows.length / 2);
+    const t2 = t.cloneNode(false);
+    if (t.tHead) t2.appendChild(t.tHead.cloneNode(true));
+    const body = document.createElement("tbody");
+    rows.slice(half).forEach((r) => body.appendChild(r));
+    t2.appendChild(body);
+    const wrap = document.createElement("div");
+    wrap.className = "print-cols";
+    t.replaceWith(wrap);
+    wrap.append(t, t2);
+  });
+}
+
+// A4（style.css の @page の余白を引いた範囲）1枚に収まるよう、はみ出す分だけ全体を縮小する
+function fitOnePage() {
+  const mm = 96 / 25.4;
+  const pageW = (210 - 24) * mm, pageH = (297 - 26) * mm * 0.98; // 端数で2ページ目が出ないよう少し余裕を持たせる
+  app.style.zoom = "";
+  app.style.width = `${pageW}px`;
+  let z = Math.min(1, pageH / app.scrollHeight);
+  for (let i = 0; i < 3 && z < 1; i++) {
+    // 縮小した分だけ横幅を広げて組み直し、高さを測り直す
+    app.style.width = `${pageW / z}px`;
+    z = Math.min(1, pageH / app.scrollHeight);
+  }
+  app.style.width = `${pageW / z}px`;
+  app.style.zoom = String(z);
+  // 縮小後の実際の高さで確かめ、まだはみ出すなら少しずつ縮める（見出しの余白などの誤差対策）
+  for (let i = 0; i < 20 && app.getBoundingClientRect().bottom > pageH; i++) {
+    z *= 0.97;
+    app.style.width = `${pageW / z}px`;
+    app.style.zoom = String(z);
+  }
 }
 
 // ---------- 共通の操作 ----------
