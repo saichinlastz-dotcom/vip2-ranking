@@ -59,18 +59,27 @@ function normKey(name) {
     .toLowerCase();
 }
 
+// 別名の照合用キー。normKey と同じだが空白は区別する（空白が1つ以上あるかどうかで別の名前）。
+// 例: 「ERUM A」（ERUMA2世の改名）を別名に書いても、R4 の「ERUMA」は巻き込まない。
+function aliasKey(name) {
+  return name
+    .normalize("NFKC")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
 // aliases.csv: 別名 → 正式名
 const aliasMap = new Map();
 const aliasFile = path.join(WEB, "aliases.csv");
 if (fs.existsSync(aliasFile)) {
   for (const r of readCsv(aliasFile)) {
-    if (r["別名"] && r["正式名"]) aliasMap.set(normKey(r["別名"]), normKey(r["正式名"]));
+    if (r["別名"] && r["正式名"]) aliasMap.set(aliasKey(r["別名"]), normKey(r["正式名"]));
   }
 }
-const keyOf = (name) => {
-  const k = normKey(name);
-  return aliasMap.get(k) ?? k;
-};
+const keyOf = (name) => aliasMap.get(aliasKey(name)) ?? normKey(name);
 
 function listDirs(dir) {
   if (!fs.existsSync(dir)) return [];
