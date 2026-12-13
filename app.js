@@ -448,15 +448,15 @@ const s1Cells = (r) => `
   <td class="num">${r.powerRank}位<span class="muted small">（${fmtS(r.powerScore)}点）</span><div class="muted small">${fmtM(r.power)}</div></td>
   <td class="num">${r.vsRank}位<span class="muted small">（${fmtS(r.vsScore)}点）</span><div class="muted small">${fmtM(r.vsPoints / 1e6)}</div></td>`;
 
-// 区分の説明と表（画面とPDF用の印刷ページで共通）
-function season1Html(S) {
+// 区分の説明と表（画面とPDF用の印刷ページで共通）。pages=true ならPDF用にページごとのHTMLの配列を返す
+function season1Html(S, pages = false) {
   const { leaders, others, ties } = s1Assign(S);
   const all = [...leaders, ...others];
   const count = (t) => all.filter((r) => r.tier === t).length;
   const weeks = S.weeks.length ? S.weeks.map((w) => `${md(w.start)}〜${md(w.end)}`).join("、") : "まだありません";
   const cuts = new Set([S.coreFromR3, S.coreFromR3 + S.main]); // この順番の行の上に区切り線
 
-  return `
+  const intro = `
     <h2>シーズン1 決算報酬 区分（暫定）</h2>
     <div class="card">
       <p class="note" style="margin:0">現時点のデータで計算した暫定の区分です。最終的な区分はシーズン終了（${md(S.end)}）時点のデータで決まります。</p>
@@ -480,23 +480,38 @@ function season1Html(S) {
           <td>${badge(r.tier)}</td><td class="name">${esc(nameOf(r.key))}</td>${s1Cells(r)}</tr>`).join("")}</tbody>
       </table>
       <p class="note">盟主・R4の総合点は参考値です（区分には影響しません）。</p></div>` : ""}
-    <h2>R3〜R1 総合点ランキング</h2>
+`;
+  // R3〜R1の表。from〜to は others の何番目から何番目まで（区切り線の位置を全体の番号で決めるため）
+  const ranking = (title, from, to) => `
+    <h2>${title}</h2>
     <div class="card">
       <table class="s1">
         <thead><tr>
           <th>順位</th><th>名前</th><th>区分</th><th class="num">総合点</th>
           <th class="num">個人戦力</th><th class="num">同盟対決累計</th>
         </tr></thead>
-        <tbody>${others.map((r, i) => `<tr class="link${cuts.has(i) ? " cut" : ""}" data-key="${esc(r.key)}">
+        <tbody>${others.slice(from, to).map((r, j) => `<tr class="link${cuts.has(from + j) && j > 0 ? " cut" : ""}" data-key="${esc(r.key)}">
           <td class="rank${r.place <= 3 ? " top" : ""}">${r.place}</td>
           <td class="name">${esc(nameOf(r.key))}</td>
           <td>${badge(r.tier)}</td>${s1Cells(r)}
         </tr>`).join("")}</tbody>
       </table>
-    </div>
+    </div>`;
+  const notes = `
     <p class="note">個人戦力・同盟対決の順位は同盟全体（${S.n}人）での順位で、同じ値の人は同じ順位です。途中加入・途中離脱による補正はありません。</p>
     ${ties.length ? `<p class="warn">区分の境目（${ties.map((b) => `${b}番目と${b + 1}番目`).join("、")}）が同点です。表では個人戦力の順位が高い人を上にしています。</p>` : ""}`;
+
+  if (!pages) return intro + ranking("R3〜R1 総合点ランキング", 0, others.length) + notes;
+  // PDF用: 1ページ目＝基準＋盟主・R4、2ページ目＝50位まで、3ページ目＝51位から
+  const split = others.findIndex((r) => r.place > S1_PAGE_TOP);
+  const cut = split < 0 ? others.length : split;
+  return [
+    intro,
+    ranking(`R3〜R1 総合点ランキング（1〜${S1_PAGE_TOP}位）`, 0, cut) + (cut < others.length ? "" : notes),
+    ...(cut < others.length ? [ranking(`R3〜R1 総合点ランキング（${S1_PAGE_TOP + 1}位〜）`, cut, others.length) + notes] : []),
+  ];
 }
+const S1_PAGE_TOP = 50; // PDFの2ページ目に載せる順位まで
 
 function renderSeason1() {
   const S = DATA.season1;
@@ -602,13 +617,18 @@ function renderPrint(kind, date) {
     const w = DATA.vs[idx];
     app.innerHTML = head("同盟対決ランキング", `${w.start} 〜 ${w.end} ／ ${w.rows.length}人 ／ 合計 ${fmtM(sum(w.rows, (r) => r.points) / 1e6)}`) + vsTable(idx) + gen;
   } else if (kind === "season1" && DATA.season1) {
-    app.innerHTML = head("シーズン1 区分（暫定）", `個人戦力 ${DATA.season1.powerDate}（土）時点`) + season1Html(DATA.season1) + gen;
+    // シーズン1は複数ページ。ページごとに A4 1枚へ収める
+    const pages = season1Html(DATA.season1, true);
+    const title = head("シーズン1 区分（暫定）", `個人戦力 ${DATA.season1.powerDate}（土）時点`);
+    app.innerHTML = pages.map((html, i) => `<section class="print-page">${i === 0 ? title : ""}${html}${i === pages.length - 1 ? gen : ""}<p class="print-pageno">${i + 1} / ${pages.length}</p></section>`).join("");
+    document.fonts.ready.then(() => { app.querySelectorAll(".print-page").forEach(fitOnePage); document.body.dataset.ready = "1"; });
+    return;
   } else {
     app.innerHTML = `<p>データがありません。</p>`;
   }
   splitPrintColumns();
   // Webフォントの読み込みで高さが変わるので、読み込み後に縮小率を決める
-  document.fonts.ready.then(() => { fitOnePage(); document.body.dataset.ready = "1"; });
+  document.fonts.ready.then(() => { fitOnePage(app); document.body.dataset.ready = "1"; });
 }
 
 // 長い表は行を半分に分け、左右2列に並べる（見出し行は両方に付ける）
@@ -635,24 +655,25 @@ function splitPrintColumns(minRows = 30) {
 }
 
 // A4（style.css の @page の余白を引いた範囲）1枚に収まるよう、はみ出す分だけ全体を縮小する
-function fitOnePage() {
+// el はページ全体（#app）か、複数ページのときの1ページ分（section.print-page）
+function fitOnePage(el) {
   const mm = 96 / 25.4;
-  const pageW = (210 - 24) * mm, pageH = (297 - 26) * mm * 0.98; // 端数で2ページ目が出ないよう少し余裕を持たせる
-  app.style.zoom = "";
-  app.style.width = `${pageW}px`;
-  let z = Math.min(1, pageH / app.scrollHeight);
+  const pageW = (210 - 24) * mm, pageH = (297 - 26) * mm * 0.98; // 端数で次のページにはみ出さないよう少し余裕を持たせる
+  el.style.zoom = "";
+  el.style.width = `${pageW}px`;
+  let z = Math.min(1, pageH / el.scrollHeight);
   for (let i = 0; i < 3 && z < 1; i++) {
     // 縮小した分だけ横幅を広げて組み直し、高さを測り直す
-    app.style.width = `${pageW / z}px`;
-    z = Math.min(1, pageH / app.scrollHeight);
+    el.style.width = `${pageW / z}px`;
+    z = Math.min(1, pageH / el.scrollHeight);
   }
-  app.style.width = `${pageW / z}px`;
-  app.style.zoom = String(z);
+  el.style.width = `${pageW / z}px`;
+  el.style.zoom = String(z);
   // 縮小後の実際の高さで確かめ、まだはみ出すなら少しずつ縮める（見出しの余白などの誤差対策）
-  for (let i = 0; i < 20 && app.getBoundingClientRect().bottom > pageH; i++) {
+  for (let i = 0; i < 20 && el.getBoundingClientRect().height > pageH; i++) {
     z *= 0.97;
-    app.style.width = `${pageW / z}px`;
-    app.style.zoom = String(z);
+    el.style.width = `${pageW / z}px`;
+    el.style.zoom = String(z);
   }
 }
 

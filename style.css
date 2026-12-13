@@ -256,6 +256,10 @@ body.print .hide-sm { display: table-cell; }
 body.print .tiles { margin-bottom: 8px; }
 body.print .tile .value { font-size: 16px; }
 body.print tr { break-inside: avoid; }
+body.print .print-page { break-after: page; }
+body.print .print-page:last-child { break-after: auto; }
+body.print .print-page > h2:first-child { margin-top: 0; }
+body.print .print-pageno { text-align: right; font-size: 10px; color: #5c676b; margin: 6px 0 0; }
 body.print thead { display: table-header-group; } /* ページをまたいでも見出し行を繰り返す */
 body.print .tier, body.print td.rank, body.print .up, body.print .down { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 
