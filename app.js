@@ -425,12 +425,15 @@ const badge = (t) => `<span class="tier ${TIERS[t].cls}">${TIERS[t].label}</span
 function s1Assign(S) {
   const r5 = new Set(S.r5);
   const r4 = new Set(S.r4);
-  const byKey = new Map(S.rows.map((r) => [r.key, r]));
+  // 盟主・R4も含めた全員での総合点の順位（同点は同じ順位）
+  const rows = S.rows.map((r) => ({ ...r }));
+  rows.forEach((r, i) => { r.overall = i > 0 && r.total === rows[i - 1].total ? rows[i - 1].overall : i + 1; });
+  const byKey = new Map(rows.map((r) => [r.key, r]));
   const leaders = [
     ...S.r5.filter((k) => byKey.has(k)).map((k) => ({ ...byKey.get(k), role: "R5", tier: "leader" })),
     ...S.r4.filter((k) => byKey.has(k) && !r5.has(k)).map((k) => ({ ...byKey.get(k), role: "R4", tier: "core" })).sort((a, b) => b.total - a.total),
   ];
-  const others = S.rows.filter((r) => !r5.has(r.key) && !r4.has(r.key)).map((r, i) => ({
+  const others = rows.filter((r) => !r5.has(r.key) && !r4.has(r.key)).map((r, i) => ({
     ...r,
     tier: i < S.coreFromR3 ? "core" : i < S.coreFromR3 + S.main ? "main" : "contrib",
   }));
@@ -441,7 +444,7 @@ function s1Assign(S) {
 
 // 総合点・個人戦力・同盟対決のセル（両方の表で共通）
 const s1Cells = (r) => `
-  <td class="num strong">${fmtS(r.total)}</td>
+  <td class="num strong">${fmtS(r.total)}<div class="muted small normal">全体${r.overall}位</div></td>
   <td class="num">${r.powerRank}位<span class="muted small">（${fmtS(r.powerScore)}点）</span><div class="muted small">${fmtM(r.power)}</div></td>
   <td class="num">${r.vsRank}位<span class="muted small">（${fmtS(r.vsScore)}点）</span><div class="muted small">${fmtM(r.vsPoints / 1e6)}</div></td>`;
 
@@ -462,6 +465,7 @@ function season1Html(S) {
         <li>順位点は100点満点です（同盟全体で1位＝100点、最下位＝0点）。</li>
         <li>個人戦力: ${S.powerDate}（土）時点</li>
         <li>同盟対決の累計: ${weeks}</li>
+        <li>総合点の下の「全体○位」は、盟主・R4を含めた全員での総合点の順位です。</li>
         <li>R4はコアメンバー確定です。R3〜R1は総合点の上位${S.coreFromR3}名がコア、次の${S.main}名がメイン、それ以外が貢献メンバーです。</li>
       </ul>
     </div>

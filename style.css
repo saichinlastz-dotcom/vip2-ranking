@@ -215,6 +215,7 @@ td.name { word-break: break-all; }
 .t-main { background: var(--tier-main-bg); color: var(--tier-main-fg); font-weight: 700; }
 .t-contrib { background: var(--tier-contrib-bg); color: var(--tier-contrib-fg); font-weight: 700; }
 td.strong { font-weight: 700; }
+.normal { font-weight: 400; }
 table.s1 tr.cut td { border-top: 2px solid var(--text-secondary); }
 @media (max-width: 520px) { table.s1 td .small { display: block; } }
 
