@@ -511,7 +511,7 @@ function season1Html(S, pages = false) {
     ...(cut < others.length ? [ranking(`R3〜R1 総合点ランキング（${S1_PAGE_TOP + 1}位〜）`, cut, others.length) + notes] : []),
   ];
 }
-const S1_PAGE_TOP = 50; // PDFの2ページ目に載せる順位まで
+const S1_PAGE_TOP = 50; // PDFの2ページ目に載せる順位まで（build-pdf.mjs の S1_PAGE_TOP も同じ値にする）
 
 function renderSeason1() {
   const S = DATA.season1;
@@ -618,9 +618,12 @@ function renderPrint(kind, date) {
     app.innerHTML = head("同盟対決ランキング", `${w.start} 〜 ${w.end} ／ ${w.rows.length}人 ／ 合計 ${fmtM(sum(w.rows, (r) => r.points) / 1e6)}`) + vsTable(idx) + gen;
   } else if (kind === "season1" && DATA.season1) {
     // シーズン1は複数ページ。ページごとに A4 1枚へ収める
+    // #/print/season1/2 のようにページ番号を付けると、そのページだけを出す（画像に保存するとき用）
     const pages = season1Html(DATA.season1, true);
     const title = head("シーズン1 区分（暫定）", `個人戦力 ${DATA.season1.powerDate}（土）時点`);
-    app.innerHTML = pages.map((html, i) => `<section class="print-page">${i === 0 ? title : ""}${html}${i === pages.length - 1 ? gen : ""}<p class="print-pageno">${i + 1} / ${pages.length}</p></section>`).join("");
+    const only = Number(date) || 0;
+    if (only) document.body.classList.add("print-one");
+    app.innerHTML = pages.map((html, i) => only && i + 1 !== only ? "" : `<section class="print-page">${i === 0 ? title : ""}${html}${i === pages.length - 1 ? gen : ""}<p class="print-pageno">${i + 1} / ${pages.length}</p></section>`).join("");
     document.fonts.ready.then(() => { app.querySelectorAll(".print-page").forEach(fitOnePage); document.body.dataset.ready = "1"; });
     return;
   } else {

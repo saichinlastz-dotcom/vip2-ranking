@@ -43,6 +43,21 @@ if (data.season1) jobs.push({ name: `season1-${data.season1.powerDate}`, hash: "
 fs.mkdirSync(OUT, { recursive: true });
 const todo = jobs.filter((j) => ALL || j.latest || !fs.existsSync(path.join(OUT, `${j.name}.pdf`)));
 
+// ---- シーズン1のページ画像（assets/images/ に保存。公開サイトには載らない） ----
+// ページ分けは app.js の season1Html と同じ: 1ページ目＝基準＋盟主・R4、2ページ目＝R3〜R1の50位まで、3ページ目＝51位から
+const IMG_OUT = path.join(WEB, "..", "assets", "images");
+const S1_PAGE_TOP = 50; // app.js の S1_PAGE_TOP と同じ値にする
+const imgJobs = [];
+if (data.season1) {
+  const S = data.season1;
+  const lead = new Set([...S.r5, ...S.r4]);
+  const others = S.rows.filter((r) => !lead.has(r.key));
+  const places = [];
+  others.forEach((r, i) => places.push(i > 0 && r.total === others[i - 1].total ? places[i - 1] : i + 1));
+  const nPages = places.some((p) => p > S1_PAGE_TOP) ? 3 : 2;
+  for (let n = 1; n <= nPages; n++) imgJobs.push({ name: `season1-ranking-${S.powerDate}-p${n}`, hash: `print/season1/${n}` });
+}
+
 // ---- 一時的なローカルサーバー ----
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json" };
 const server = http.createServer((req, res) => {
@@ -60,6 +75,7 @@ const base = `http://127.0.0.1:${server.address().port}/index.html`;
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), "pdf-profile-")); // 普段使いのブラウザと干渉しないよう別プロファイル
 
 let made = 0;
+let madeImg = 0;
 const failed = [];
 try {
   for (const j of todo) {
@@ -76,6 +92,22 @@ try {
       failed.push(`${j.name}（${e.message}）`);
     }
   }
+  // シーズン1の画像は毎回作り直す（A4縦・2倍の解像度）
+  if (imgJobs.length) fs.mkdirSync(IMG_OUT, { recursive: true });
+  for (const j of imgJobs) {
+    const file = path.join(IMG_OUT, `${j.name}.png`);
+    try {
+      await run(browser, [
+        "--headless=new", "--disable-gpu", "--no-first-run", `--user-data-dir=${profile}`, "--hide-scrollbars",
+        "--virtual-time-budget=8000", "--window-size=794,1123", "--force-device-scale-factor=2",
+        `--screenshot=${file}`, `${base}#/${j.hash}`,
+      ], { timeout: 60000 });
+      if (!fs.existsSync(file) || fs.statSync(file).size < 2000) throw new Error("画像が空です");
+      madeImg++;
+    } catch (e) {
+      failed.push(`${j.name}.png（${e.message}）`);
+    }
+  }
 } finally {
   server.close();
   fs.rmSync(profile, { recursive: true, force: true });
@@ -86,7 +118,8 @@ const exist = jobs.map((j) => j.name).filter((n) => fs.existsSync(path.join(OUT,
 fs.writeFileSync(path.join(OUT, "index.json"), JSON.stringify(exist));
 
 console.log(`PDF: ${made}件作成しました（pdf/ に全${exist.length}件）`);
+if (imgJobs.length) console.log(`画像: シーズン1を${madeImg}枚作成しました（assets/images/${imgJobs[0].name.replace(/-p1$/, "")}-p○.png）`);
 if (failed.length) {
-  console.log(`PDF: 作れなかったもの（${failed.length}件）:`);
+  console.log(`PDF・画像: 作れなかったもの（${failed.length}件）:`);
   for (const f of failed) console.log(`  - ${f}`);
 }
