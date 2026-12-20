@@ -240,7 +240,7 @@ const SEASON1 = {
   wPower: 0.4,
   wVs: 0.6,
   core: 10, // コアメンバー枠（R4確定分を含む）
-  coreFromR3: 2, // R3〜R1から選ぶコア枠
+  coreFromR3: 2, // R3〜R1から選ぶコア枠（R4が全員いるとき）。不在のR4がいれば、その人数だけR3〜R1のコア枠を繰り上げる
   main: 30,
 };
 const nameOf0 = (k) => members[k]?.name ?? k;
@@ -300,8 +300,13 @@ function buildSeason1() {
   // 総合点の高い順。盟主・R4の除外と区分の割り当ては画面側（app.js の s1Assign）で行う
   rows.sort((a, b) => b.total - a.total || a.powerRank - b.powerRank);
   const pick = (role) => [...roles].filter(([k, v]) => v === role && poolKeys.has(k)).map(([k]) => k);
+  // 個人戦力のデータにいないR4（一時的な不在など）の枠は、R3〜R1のコア枠に繰り上げる
+  const r4Absent = [...roles].filter(([k, v]) => v === "R4" && !poolKeys.has(k)).map(([k]) => k);
+  const coreFromR3 = Math.max(SEASON1.coreFromR3, SEASON1.core - pick("R4").length);
   return {
     ...SEASON1,
+    coreFromR3,
+    r4Absent,
     powerDate: base.date,
     weeks: weeks.map((w) => ({ start: w.start, end: w.end })),
     n: N,

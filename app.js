@@ -467,6 +467,7 @@ function season1Html(S, pages = false) {
         <li>同盟対決の累計: ${weeks}</li>
         <li>総合点の下の「全体○位」は、盟主・R4を含めた全員での総合点の順位です。</li>
         <li>R4はコアメンバー確定です。R3〜R1は総合点の上位${S.coreFromR3}名がコア、次の${S.main}名がメイン、それ以外が貢献メンバーです。</li>
+        ${S.r4Absent?.length ? `<li>R4の${S.r4Absent.map((k) => esc(nameOf(k))).join("、")}さんが${S.powerDate}時点で不在のため、コア枠${S.r4Absent.length}名分をR3〜R1に繰り上げています。</li>` : ""}
       </ul>
     </div>
     <div class="tiles">
