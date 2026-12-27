@@ -411,7 +411,8 @@ function renderAlliance() {
   bindTable();
 }
 
-// ---------- シーズン1 決算報酬（暫定区分） ----------
+// ---------- シーズン1 決算報酬（区分。S.final なら確定） ----------
+const s1State = (S) => (S.final ? "確定" : "暫定");
 const TIERS = {
   leader: { label: "盟主", cls: "t-leader" },
   core: { label: "コア", cls: "t-core" },
@@ -420,6 +421,10 @@ const TIERS = {
 };
 const fmtS = (v) => v.toFixed(1);
 const badge = (t) => `<span class="tier ${TIERS[t].cls}">${TIERS[t].label}</span>`;
+// 特別賞で入れ替えた人の区分の下に出す説明
+const specialNote = (r) => !r.special ? "" : r.special.role === "receiver"
+  ? `<div class="small special">特別賞（本来は${TIERS[r.special.orig].label}）</div>`
+  : `<div class="small special">特別賞で${esc(nameOf(r.special.with))}さんと入れ替え</div>`;
 
 // 区分を割り当てる。盟主・R4の名前は season1.csv（build.mjs が data.json の season1.r5 / r4 に入れる）
 function s1Assign(S) {
@@ -438,6 +443,17 @@ function s1Assign(S) {
     tier: i < S.coreFromR3 ? "core" : i < S.coreFromR3 + S.main ? "main" : "contrib",
   }));
   others.forEach((r, i) => { r.place = i > 0 && r.total === others[i - 1].total ? others[i - 1].place : i + 1; });
+  // 特別賞: R4（giver）のコア報酬と、受賞者（receiver）が本来受け取る区分を入れ替える
+  for (const s of S.special ?? []) {
+    const g = leaders.find((r) => r.key === s.giver);
+    const o = others.find((r) => r.key === s.receiver);
+    if (!g || !o) continue;
+    const orig = o.tier;
+    o.tier = g.tier;
+    g.tier = orig;
+    o.special = { role: "receiver", orig, with: s.giver };
+    g.special = { role: "giver", orig: "core", with: s.receiver };
+  }
   const ties = [S.coreFromR3, S.coreFromR3 + S.main].filter((b) => others[b] && others[b].total === others[b - 1].total);
   return { leaders, others, ties };
 }
@@ -457,9 +473,11 @@ function season1Html(S, pages = false) {
   const cuts = new Set([S.coreFromR3, S.coreFromR3 + S.main]); // この順番の行の上に区切り線
 
   const intro = `
-    <h2>シーズン1 決算報酬 区分（暫定）</h2>
+    <h2>シーズン1 決算報酬 区分（${s1State(S)}）</h2>
     <div class="card">
-      <p class="note" style="margin:0">現時点のデータで計算した暫定の区分です。最終的な区分はシーズン終了（${md(S.end)}）時点のデータで決まります。</p>
+      <p class="note" style="margin:0">${S.final
+        ? `${md(S.end)}（土）9:00 JST（00:00 UTC）時点のデータで締め切った確定の区分です。特別賞の入れ替えを反映しています。`
+        : `現時点のデータで計算した暫定の区分です。最終的な区分はシーズン終了（${md(S.end)}）時点のデータで決まります。`}</p>
       <ul class="rules">
         <li>総合点 ＝ 個人戦力順位点 × ${S.wPower} ＋ 同盟対決順位点 × ${S.wVs}</li>
         <li>順位点は100点満点です（同盟全体で1位＝100点、最下位＝0点）。</li>
@@ -467,6 +485,7 @@ function season1Html(S, pages = false) {
         <li>同盟対決の累計: ${weeks}</li>
         <li>総合点の下の「全体○位」は、盟主・R4を含めた全員での総合点の順位です。</li>
         <li>R4はコアメンバー確定です。R3〜R1は総合点の上位${S.coreFromR3}名がコア、次の${S.main}名がメイン、それ以外が貢献メンバーです。</li>
+        ${(S.special ?? []).map((s) => `<li>特別賞: R4の${esc(nameOf(s.giver))}さんがコア報酬を譲り、${esc(nameOf(s.receiver))}さんが本来受け取る区分と入れ替えています（HQ25以下で同盟対決の累計が最も多い人）。</li>`).join("")}
         ${S.r4Absent?.length ? `<li>R4の${S.r4Absent.map((k) => esc(nameOf(k))).join("、")}さんが${S.powerDate}時点で不在のため、コア枠${S.r4Absent.length}名分をR3〜R1に繰り上げています。</li>` : ""}
       </ul>
     </div>
@@ -474,11 +493,11 @@ function season1Html(S, pages = false) {
       ${Object.entries(TIERS).map(([t, { label }]) => `<div class="tile"><div class="label">${t === "leader" ? label : label + "メンバー"}</div><div class="value">${count(t)}人</div></div>`).join("")}
     </div>
     ${leaders.length ? `
-      <h2>盟主・R4（区分確定）</h2>
+      <h2>盟主・R4</h2>
       <div class="card"><table class="s1">
         <thead><tr><th>区分</th><th>名前</th><th class="num">総合点</th><th class="num">個人戦力</th><th class="num">同盟対決累計</th></tr></thead>
         <tbody>${leaders.map((r) => `<tr class="link" data-key="${esc(r.key)}">
-          <td>${badge(r.tier)}</td><td class="name">${esc(nameOf(r.key))}</td>${s1Cells(r)}</tr>`).join("")}</tbody>
+          <td>${badge(r.tier)}${specialNote(r)}</td><td class="name">${esc(nameOf(r.key))}</td>${s1Cells(r)}</tr>`).join("")}</tbody>
       </table>
       <p class="note">盟主・R4の総合点は参考値です（区分には影響しません）。</p></div>` : ""}
 `;
@@ -494,7 +513,7 @@ function season1Html(S, pages = false) {
         <tbody>${others.slice(from, to).map((r, j) => `<tr class="link${cuts.has(from + j) && j > 0 ? " cut" : ""}" data-key="${esc(r.key)}">
           <td class="rank${r.place <= 3 ? " top" : ""}">${r.place}</td>
           <td class="name">${esc(nameOf(r.key))}</td>
-          <td>${badge(r.tier)}</td>${s1Cells(r)}
+          <td>${badge(r.tier)}${specialNote(r)}</td>${s1Cells(r)}
         </tr>`).join("")}</tbody>
       </table>
     </div>`;
@@ -549,14 +568,15 @@ function renderMember(key) {
   };
   const labelsOf = (kind) => hist[kind].map((x) => md(x.date));
   const hq = cur.power?.r.hq ?? cur.arena?.r.hq;
-  // シーズン1の暫定区分（盟主・R4は区分だけ、R3〜R1は総合点の順位も出す）
+  // シーズン1の区分（盟主・R4は区分だけ、R3〜R1は総合点の順位も出す）
   let s1 = null;
   if (DATA.season1 && !DATA.members[key]?.left) {
     const { leaders, others } = s1Assign(DATA.season1);
     const l = leaders.find((r) => r.key === key);
     const o = others.find((r) => r.key === key);
-    if (l) s1 = { tier: l.tier, sub: l.role === "R5" ? "盟主" : "R4" };
-    else if (o) s1 = { tier: o.tier, sub: `R3〜R1で${o.place}位（総合点 ${fmtS(o.total)}）` };
+    const sp = (r) => (r.special ? (r.special.role === "receiver" ? "・特別賞" : "・特別賞で入れ替え") : "");
+    if (l) s1 = { tier: l.tier, sub: (l.role === "R5" ? "盟主" : "R4") + sp(l) };
+    else if (o) s1 = { tier: o.tier, sub: `R3〜R1で${o.place}位（総合点 ${fmtS(o.total)}）${sp(o)}` };
   }
 
   app.innerHTML = `
@@ -568,7 +588,7 @@ function renderMember(key) {
         <div class="tile"><div class="label">${label}</div><div class="value">${cur[k] ? fmtM(cur[k].r.power) : "-"}</div><div class="sub">${cur[k] ? `${cur[k].r.rank}位（${cur[k].date}）` : ""}</div></div>`).join("")}
       <div class="tile"><div class="label">HQレベル</div><div class="value">${hq ?? "-"}</div></div>
       <div class="tile"><div class="label">直近の同盟対決</div><div class="value">${curVs ? curVs.r.rank + "位" : "-"}</div><div class="sub">${curVs ? fmtInt(curVs.r.points) + " pt" : ""}</div></div>
-      ${s1 ? `<div class="tile"><div class="label"><a href="#/season1">シーズン1 区分（暫定）</a></div><div class="value">${badge(s1.tier)}</div><div class="sub">${s1.sub}</div></div>` : ""}
+      ${s1 ? `<div class="tile"><div class="label"><a href="#/season1">シーズン1 区分（${s1State(DATA.season1)}）</a></div><div class="value">${badge(s1.tier)}</div><div class="sub">${s1.sub}</div></div>` : ""}
     </div>
     ${Object.entries(KINDS).map(([k, { label }]) => `
       <h2>${label}の推移（M）</h2>
@@ -621,7 +641,7 @@ function renderPrint(kind, date) {
     // シーズン1は複数ページ。ページごとに A4 1枚へ収める
     // #/print/season1/2 のようにページ番号を付けると、そのページだけを出す（画像に保存するとき用）
     const pages = season1Html(DATA.season1, true);
-    const title = head("シーズン1 区分（暫定）", `個人戦力 ${DATA.season1.powerDate}（土）時点`);
+    const title = head(`シーズン1 区分（${s1State(DATA.season1)}）`, `個人戦力 ${DATA.season1.powerDate}（土）時点`);
     const only = Number(date) || 0;
     if (only) document.body.classList.add("print-one");
     app.innerHTML = pages.map((html, i) => only && i + 1 !== only ? "" : `<section class="print-page">${i === 0 ? title : ""}${html}${i === pages.length - 1 ? gen : ""}<p class="print-pageno">${i + 1} / ${pages.length}</p></section>`).join("");

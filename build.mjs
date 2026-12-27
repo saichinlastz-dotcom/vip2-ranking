@@ -230,13 +230,17 @@ if (latest && vs.length) {
     warnings.push(`最新VS（${lastVs.start}〜）にいて最新の個人戦力（${latest.date}）にいない名前: ${missing.join(", ")}\n    → 改名・読み取りミスなら aliases.csv に「別名,正式名」、脱退なら departed.csv に名前を追加してください（12/5以降の新規加入なら対応不要）`);
 }
 
-// ---- シーズン1 決算報酬（区分の暫定計算） ----
+// ---- シーズン1 決算報酬（区分の計算。2026-12-28 確定） ----
 // 基準: 総合点 = 個人戦力順位点×0.4 + 同盟対決順位点×0.6（R3〜R1が対象）
 // 順位点は100点満点（1位=100点、最下位=0点）。順位は同盟全体（R5・R4を含む）での順位。
 const SEASON1 = {
-  end: "2026-12-31", // シーズン終了日。個人戦力はこの日までの最新データを使う
+  final: true, // 確定済み（2026-12-28 決定: 12/26 までのデータで締め切り）。以降のデータ追加では区分は変わらない
+  end: "2026-12-26", // 個人戦力はこの日までの最新データを使う（締め切り: 12/26 9:00 JST = 00:00 UTC）
   vsFrom: "2026-11-23", // この日以降に始まった同盟対決を累計する
-  vsTo: "2026-12-27", // この日までに始まった同盟対決まで（12/28週はシーズンに入るか未定のため除外）
+  vsTo: "2026-12-21", // この日までに始まった同盟対決まで（12/21〜12/26週が最後）
+  // 特別賞: R4（giver）がコア報酬を譲り、R3〜R1の受賞者（receiver）が本来受け取る区分と入れ替える
+  // 告知: 05_announcements/2026-12-28_season1-special-award.md
+  special: [{ giver: "Maro167cm", receiver: "ﾊﾟｲｾﾝ" }],
   wPower: 0.4,
   wVs: 0.6,
   core: 10, // コアメンバー枠（R4確定分を含む）
@@ -303,6 +307,10 @@ function buildSeason1() {
   // 個人戦力のデータにいないR4（一時的な不在など）の枠は、R3〜R1のコア枠に繰り上げる
   const r4Absent = [...roles].filter(([k, v]) => v === "R4" && !poolKeys.has(k)).map(([k]) => k);
   const coreFromR3 = Math.max(SEASON1.coreFromR3, SEASON1.core - pick("R4").length);
+  for (const s of SEASON1.special) {
+    if (!poolKeys.has(keyOf(s.giver))) warnings.push(`シーズン1: 特別賞の「${s.giver}」が個人戦力（${base.date}）にいません`);
+    if (!poolKeys.has(keyOf(s.receiver))) warnings.push(`シーズン1: 特別賞の「${s.receiver}」が個人戦力（${base.date}）にいません`);
+  }
   return {
     ...SEASON1,
     coreFromR3,
@@ -312,6 +320,7 @@ function buildSeason1() {
     n: N,
     r5: pick("R5"), // season1.csv の盟主・R4
     r4: pick("R4"),
+    special: SEASON1.special.map((s) => ({ giver: keyOf(s.giver), receiver: keyOf(s.receiver) })),
     rows,
   };
 }

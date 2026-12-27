@@ -267,3 +267,6 @@ body.print .tier, body.print td.rank, body.print .up, body.print .down { print-c
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* シーズン1 特別賞の注記 */
+.special { color: var(--accent); font-weight: 700; margin-top: 2px; }
