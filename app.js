@@ -69,26 +69,35 @@ function axisOpts(fmt, { reverse = false, zero = false } = {}) {
   };
 }
 
-// 折れ線・棒グラフ。series = [{ label, data }]（2系列以上なら凡例を表示）
-function drawChart(id, type, labels, series, { reverse = false, unit = "", integer = false } = {}) {
+// 折れ線・棒グラフ。series = [{ label, data, ref }]（2系列以上なら凡例を表示）
+// ref: true は比較用の基準線（同盟平均など）。グレーの点線で、点を小さくする。棒グラフでも基準線は折れ線で重ねる
+// afterBody(i): ツールチップの最後に足す行（i は横軸の何番目か）
+function drawChart(id, type, labels, series, { reverse = false, unit = "", integer = false, afterBody = null } = {}) {
   const el = document.getElementById(id);
   if (!el || typeof Chart === "undefined") return;
   const fmt = (v) => (integer ? fmtInt(v) : v.toLocaleString("ja-JP", { maximumFractionDigits: 1 })) + unit;
   const datasets = series.map((s, i) => {
-    const color = css(`--series-${i + 1}`);
+    const color = s.ref ? css("--text-secondary") : css(`--series-${i + 1}`);
+    const t = s.ref ? "line" : type;
     return {
+      type: t,
       label: s.label,
       data: s.data,
+      order: s.ref && type === "bar" ? 0 : 1, // 棒グラフでは基準線を棒より手前に描く（order が小さいほど手前）
       borderColor: color,
       backgroundColor: color,
-      borderWidth: type === "line" ? 2 : 0,
-      pointRadius: 4,
-      pointHoverRadius: 6,
-      borderRadius: type === "bar" ? 4 : 0,
+      borderWidth: t === "line" ? 2 : 0,
+      borderDash: s.ref ? [6, 4] : [],
+      pointRadius: s.ref ? 2 : 4,
+      pointHoverRadius: s.ref ? 4 : 6,
+      borderRadius: t === "bar" ? 4 : 0,
       maxBarThickness: 28,
       spanGaps: true,
+      // 順位（reverse）は 1位が枠の上端ちょうどに来るので、線と点を枠の外まで描いて切れないようにする
+      clip: reverse ? 8 : undefined,
     };
   });
+  const byIndex = (a, b) => a.datasetIndex - b.datasetIndex; // 凡例・ツールチップは series の順に並べる
   charts.push(new Chart(el, {
     type,
     data: { labels, datasets },
@@ -97,8 +106,24 @@ function drawChart(id, type, labels, series, { reverse = false, unit = "", integ
       animation: false,
       interaction: { mode: "index", intersect: false },
       plugins: {
-        legend: { display: series.length > 1, labels: { color: css("--text-primary"), boxWidth: 12, boxHeight: 12 } },
-        tooltip: { callbacks: { label: (ctx) => `${series.length > 1 ? ctx.dataset.label + ": " : ""}${ctx.raw == null ? "データなし" : fmt(ctx.raw)}` } },
+        legend: {
+          display: series.length > 1,
+          // 折れ線は凡例を「線の見本」にする（実線・点線がグラフと同じ見た目になる）。棒は四角
+          labels: datasets.some((d) => d.type === "line")
+            ? {
+                color: css("--text-primary"), usePointStyle: true, pointStyleWidth: 28, boxHeight: 12, sort: byIndex,
+                generateLabels: (chart) => Chart.defaults.plugins.legend.labels.generateLabels(chart)
+                  .map((l) => ({ ...l, pointStyle: datasets[l.datasetIndex].type === "line" ? "line" : "rect" })),
+              }
+            : { color: css("--text-primary"), boxWidth: 12, boxHeight: 12 },
+        },
+        tooltip: {
+          itemSort: byIndex,
+          callbacks: {
+            label: (ctx) => `${series.length > 1 ? ctx.dataset.label + ": " : ""}${ctx.raw == null ? "データなし" : fmt(ctx.raw)}`,
+            afterBody: (items) => (afterBody && items.length ? afterBody(items[0].dataIndex) : ""),
+          },
+        },
       },
       scales: axisOpts(fmt, { reverse, zero: type === "bar" }),
     },
@@ -485,7 +510,7 @@ function season1Html(S, pages = false) {
         <li>同盟対決の累計: ${weeks}</li>
         <li>総合点の下の「全体○位」は、盟主・R4を含めた全員での総合点の順位です。</li>
         <li>R4はコアメンバー確定です。R3〜R1は総合点の上位${S.coreFromR3}名がコア、次の${S.main}名がメイン、それ以外が貢献メンバーです。</li>
-        ${(S.special ?? []).map((s) => `<li>特別賞: R4の${esc(nameOf(s.giver))}さんがコア報酬を譲り、${esc(nameOf(s.receiver))}さんが本来受け取る区分と入れ替えています（HQ25以下で同盟対決の累計が最も多い人）。</li>`).join("")}
+        ${(S.special ?? []).map((s) => `<li>特別賞: R4の${esc(nameOf(s.giver))}さんがコア報酬を譲り、${esc(nameOf(s.receiver))}さんが本来受け取る区分と入れ替えています${s.reason ? `（${esc(s.reason)}）` : ""}。</li>`).join("")}
         ${S.r4Absent?.length ? `<li>R4の${S.r4Absent.map((k) => esc(nameOf(k))).join("、")}さんが${S.powerDate}時点で不在のため、コア枠${S.r4Absent.length}名分をR3〜R1に繰り上げています。</li>` : ""}
       </ul>
     </div>
@@ -593,11 +618,14 @@ function renderMember(key) {
     ${Object.entries(KINDS).map(([k, { label }]) => `
       <h2>${label}の推移（M）</h2>
       <div class="card"><div class="chart-box"><canvas id="m-${k}"></canvas></div>
+        <p class="note">点線は同盟平均（その週のランキングに載っている全員の平均）です。</p>
         ${DATA[k].length < 2 ? `<p class="note">2週分以上たまると推移が見られます。</p>` : ""}</div>`).join("")}
-    <h2>順位の推移</h2>
-    <div class="card"><div class="chart-box"><canvas id="m-rank"></canvas></div></div>
     <h2>同盟対決ポイントの推移（M）</h2>
-    <div class="card"><div class="chart-box"><canvas id="m-vs"></canvas></div></div>
+    <div class="card"><div class="chart-box"><canvas id="m-vs"></canvas></div>
+      <p class="note">点線は同盟平均（その週のランキングに載っている全員の平均）です。上位の人が大きく稼ぐため、平均は真ん中の順位の人より高めに出ます（グラフをタップすると両方見られます）。</p></div>
+    <h2>順位の推移</h2>
+    <div class="card"><div class="chart-box"><canvas id="m-rank"></canvas></div>
+      <p class="note">同盟対決の順位は、その週の最終日（土曜）の位置に表示しています。</p></div>
     <h2>記録</h2>
     <div class="card">
       <table>
@@ -611,11 +639,37 @@ function renderMember(key) {
     </div>`;
 
   for (const k of Object.keys(KINDS)) {
-    drawChart(`m-${k}`, "line", labelsOf(k), [{ label: KINDS[k].label, data: hist[k].map((x) => x.r?.power ?? null) }], { unit: "M" });
+    // 同盟平均＝その週のランキングに載っている全員（同じ人の重複は除く）の平均
+    const avg = DATA[k].map((p) => {
+      const rows = [...firstByKey(p.rows).values()];
+      return rows.length ? Math.round((sum(rows, (r) => r.power) / rows.length) * 10) / 10 : null;
+    });
+    drawChart(`m-${k}`, "line", labelsOf(k), [
+      { label: nameOf(key), data: hist[k].map((x) => x.r?.power ?? null) },
+      { label: "同盟平均", data: avg, ref: true },
+    ], { unit: "M" });
   }
-  // 順位は個人戦力・競技場戦力を同じ軸（順位）で重ねる
-  drawChart("m-rank", "line", dates.map(md), Object.entries(KINDS).map(([k, { label }]) => ({ label: `${label}の順位`, data: dates.map((d) => at(k, d)?.rank ?? null) })), { reverse: true, unit: "位", integer: true });
-  drawChart("m-vs", "bar", vh.map((x) => `${md(x.v.start)}週`), [{ label: "VS", data: vh.map((x) => (x.r ? Math.round(x.r.points / 1e5) / 10 : null)) }], { unit: "M" });
+  // 順位は個人戦力・競技場戦力・同盟対決を同じ軸（順位）で重ねる
+  // 同盟対決は週の最終日（土曜＝戦力のスクショと同じ日）の位置に置く
+  const vsAt = new Map(vh.filter((x) => x.r).map((x) => [x.v.end, x.r.rank]));
+  const rankDates = [...new Set([...dates, ...vh.map((x) => x.v.end)])].sort();
+  drawChart("m-rank", "line", rankDates.map(md), [
+    ...Object.entries(KINDS).map(([k, { label }]) => ({ label: `${label}の順位`, data: rankDates.map((d) => at(k, d)?.rank ?? null) })),
+    { label: "同盟対決の順位", data: rankDates.map((d) => vsAt.get(d) ?? null) },
+  ], { reverse: true, unit: "位", integer: true });
+  // 同盟対決: 本人は棒、同盟平均は点線で重ねる。真ん中の順位の人（中央値）はタップしたときだけ出す
+  const toM = (pt) => Math.round(pt / 1e5) / 10;
+  const vsStats = DATA.vs.map((v) => {
+    const pts = [...firstByKey(v.rows).values()].map((r) => r.points).sort((a, b) => a - b);
+    if (!pts.length) return { avg: null, med: null };
+    const n = pts.length;
+    const med = n % 2 ? pts[(n - 1) / 2] : (pts[n / 2 - 1] + pts[n / 2]) / 2;
+    return { avg: toM(pts.reduce((s, p) => s + p, 0) / n), med: toM(med) };
+  });
+  drawChart("m-vs", "bar", vh.map((x) => `${md(x.v.start)}週`), [
+    { label: nameOf(key), data: vh.map((x) => (x.r ? toM(x.r.points) : null)) },
+    { label: "同盟平均", data: vsStats.map((s) => s.avg), ref: true },
+  ], { unit: "M", afterBody: (i) => (vsStats[i].med == null ? "" : `真ん中の順位の人: ${fmtM(vsStats[i].med)}`) });
 }
 
 // ---------- PDF（build-pdf.mjs が pdf/ に作る。pdf/index.json にあるものだけリンクを出す） ----------

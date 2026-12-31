@@ -239,8 +239,11 @@ const SEASON1 = {
   vsFrom: "2026-11-23", // この日以降に始まった同盟対決を累計する
   vsTo: "2026-12-21", // この日までに始まった同盟対決まで（12/21〜12/26週が最後）
   // 特別賞: R4（giver）がコア報酬を譲り、R3〜R1の受賞者（receiver）が本来受け取る区分と入れ替える
-  // 告知: 05_announcements/2026-12-28_season1-special-award.md
-  special: [{ giver: "Maro167cm", receiver: "ﾊﾟｲｾﾝ" }],
+  // 告知: 05_announcements/2026-12-28_season1-special-award.md / 2026-12-31_season1-special-award-2.md
+  special: [
+    { giver: "Maro167cm", receiver: "ﾊﾟｲｾﾝ", reason: "HQ25以下で同盟対決の累計が最も多い人" },
+    { giver: "xoxomm", receiver: "인천이네", reason: "シーズン1を通して競技場戦力で常に同盟の上位をキープし、改造車の戦力ランキングで同盟トップ" },
+  ],
   wPower: 0.4,
   wVs: 0.6,
   core: 10, // コアメンバー枠（R4確定分を含む）
@@ -320,7 +323,7 @@ function buildSeason1() {
     n: N,
     r5: pick("R5"), // season1.csv の盟主・R4
     r4: pick("R4"),
-    special: SEASON1.special.map((s) => ({ giver: keyOf(s.giver), receiver: keyOf(s.receiver) })),
+    special: SEASON1.special.map((s) => ({ giver: keyOf(s.giver), receiver: keyOf(s.receiver), reason: s.reason })),
     rows,
   };
 }
