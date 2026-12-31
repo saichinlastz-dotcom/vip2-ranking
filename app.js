@@ -447,9 +447,9 @@ const TIERS = {
 const fmtS = (v) => v.toFixed(1);
 const badge = (t) => `<span class="tier ${TIERS[t].cls}">${TIERS[t].label}</span>`;
 // 特別賞で入れ替えた人の区分の下に出す説明
-const specialNote = (r) => !r.special ? "" : r.special.role === "receiver"
+const specialNote = (r) => r.promoted ? `<div class="small special">特別賞による繰り上げ</div>` : !r.special ? "" : r.special.role === "receiver"
   ? `<div class="small special">特別賞（本来は${TIERS[r.special.orig].label}）</div>`
-  : `<div class="small special">特別賞で${esc(nameOf(r.special.with))}さんと入れ替え</div>`;
+  : `<div class="small special">特別賞で${esc(nameOf(r.special.with))}さんにコアを譲渡</div>`;
 
 // 区分を割り当てる。盟主・R4の名前は season1.csv（build.mjs が data.json の season1.r5 / r4 に入れる）
 function s1Assign(S) {
@@ -468,19 +468,34 @@ function s1Assign(S) {
     tier: i < S.coreFromR3 ? "core" : i < S.coreFromR3 + S.main ? "main" : "contrib",
   }));
   others.forEach((r, i) => { r.place = i > 0 && r.total === others[i - 1].total ? others[i - 1].place : i + 1; });
-  // 特別賞: R4（giver）のコア報酬と、受賞者（receiver）が本来受け取る区分を入れ替える
+  // 特別賞: R4（giver）がコア報酬を受賞者（receiver）に譲る。
+  // giver の区分は s.giverTier（指定がなければ受賞者の本来の区分と入れ替え）。
+  // R3〜R1のメイン枠は「S.main − メインになったR4の人数」。受賞者が抜けて空いた枠は次点から繰り上げる
+  let giverMain = 0;
   for (const s of S.special ?? []) {
     const g = leaders.find((r) => r.key === s.giver);
     const o = others.find((r) => r.key === s.receiver);
     if (!g || !o) continue;
     const orig = o.tier;
     o.tier = g.tier;
-    g.tier = orig;
+    g.tier = s.giverTier ?? orig;
+    if (g.tier === "main") giverMain++;
     o.special = { role: "receiver", orig, with: s.giver };
     g.special = { role: "giver", orig: "core", with: s.receiver };
   }
-  const ties = [S.coreFromR3, S.coreFromR3 + S.main].filter((b) => others[b] && others[b].total === others[b - 1].total);
-  return { leaders, others, ties };
+  let mainLeft = S.main - giverMain;
+  let mainEnd = others.length; // この番号の行の上に、メインと貢献の区切り線
+  others.forEach((r, i) => {
+    if (r.special || i < S.coreFromR3) return;
+    const before = r.tier;
+    r.tier = mainLeft > 0 ? "main" : "contrib";
+    if (r.tier === "main") mainLeft--;
+    else if (mainEnd === others.length) mainEnd = i;
+    if (before === "contrib" && r.tier === "main") r.promoted = true;
+  });
+  const cuts = [S.coreFromR3, mainEnd];
+  const ties = cuts.filter((b) => others[b] && others[b].total === others[b - 1].total);
+  return { leaders, others, ties, cuts };
 }
 
 // 総合点・個人戦力・同盟対決のセル（両方の表で共通）
@@ -491,11 +506,11 @@ const s1Cells = (r) => `
 
 // 区分の説明と表（画面とPDF用の印刷ページで共通）。pages=true ならPDF用にページごとのHTMLの配列を返す
 function season1Html(S, pages = false) {
-  const { leaders, others, ties } = s1Assign(S);
+  const { leaders, others, ties, cuts: cutList } = s1Assign(S);
   const all = [...leaders, ...others];
   const count = (t) => all.filter((r) => r.tier === t).length;
   const weeks = S.weeks.length ? S.weeks.map((w) => `${md(w.start)}〜${md(w.end)}`).join("、") : "まだありません";
-  const cuts = new Set([S.coreFromR3, S.coreFromR3 + S.main]); // この順番の行の上に区切り線
+  const cuts = new Set(cutList); // この順番の行の上に区切り線
 
   const intro = `
     <h2>シーズン1 決算報酬 区分（${s1State(S)}）</h2>
@@ -510,7 +525,8 @@ function season1Html(S, pages = false) {
         <li>同盟対決の累計: ${weeks}</li>
         <li>総合点の下の「全体○位」は、盟主・R4を含めた全員での総合点の順位です。</li>
         <li>R4はコアメンバー確定です。R3〜R1は総合点の上位${S.coreFromR3}名がコア、次の${S.main}名がメイン、それ以外が貢献メンバーです。</li>
-        ${(S.special ?? []).map((s) => `<li>特別賞: R4の${esc(nameOf(s.giver))}さんがコア報酬を譲り、${esc(nameOf(s.receiver))}さんが本来受け取る区分と入れ替えています${s.reason ? `（${esc(s.reason)}）` : ""}。</li>`).join("")}
+        ${(S.special ?? []).map((s) => `<li>特別賞: R4の${esc(nameOf(s.giver))}さんがコア報酬を譲り、${esc(nameOf(s.receiver))}さんがコアになります${s.reason ? `（${esc(s.reason)}）` : ""}。</li>`).join("")}
+        ${(S.special ?? []).some((s) => s.giverTier === "contrib") ? `<li>コアを譲ったR4は貢献メンバーです。受賞者が抜けて空いたメイン枠は、R3〜R1の次の順位の人に繰り上げています。</li>` : ""}
         ${S.r4Absent?.length ? `<li>R4の${S.r4Absent.map((k) => esc(nameOf(k))).join("、")}さんが${S.powerDate}時点で不在のため、コア枠${S.r4Absent.length}名分をR3〜R1に繰り上げています。</li>` : ""}
       </ul>
     </div>
@@ -599,7 +615,7 @@ function renderMember(key) {
     const { leaders, others } = s1Assign(DATA.season1);
     const l = leaders.find((r) => r.key === key);
     const o = others.find((r) => r.key === key);
-    const sp = (r) => (r.special ? (r.special.role === "receiver" ? "・特別賞" : "・特別賞で入れ替え") : "");
+    const sp = (r) => (r.promoted ? "・特別賞による繰り上げ" : r.special ? (r.special.role === "receiver" ? "・特別賞" : "・特別賞でコアを譲渡") : "");
     if (l) s1 = { tier: l.tier, sub: (l.role === "R5" ? "盟主" : "R4") + sp(l) };
     else if (o) s1 = { tier: o.tier, sub: `R3〜R1で${o.place}位（総合点 ${fmtS(o.total)}）${sp(o)}` };
   }
