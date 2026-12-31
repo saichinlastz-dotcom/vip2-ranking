@@ -242,8 +242,8 @@ const SEASON1 = {
   // （2026-12-31 決定: 譲ったR4は貢献。空いたメイン枠はR3〜R1の次点に繰り上げ。処理は app.js の s1Assign）
   // 告知: 05_announcements/2026-12-28_season1-special-award.md / 2026-12-31_season1-special-award-2.md
   special: [
-    { giver: "Maro167cm", receiver: "ﾊﾟｲｾﾝ", giverTier: "contrib", reason: "HQ25以下で同盟対決の累計が最も多い人" },
-    { giver: "xoxomm", receiver: "인천이네", giverTier: "contrib", reason: "シーズン1を通して競技場戦力で常に同盟の上位をキープし、改造車の戦力ランキングで同盟トップ" },
+    { giver: "Maro167cm", receiver: "ﾊﾟｲｾﾝ", giverTier: "contrib", reason: "HQ25以下で同盟対決の累計が最も多い人。HQに関係なく、毎日の同盟対決で同盟に貢献する、みんなの見本となる活躍でした" },
+    { giver: "xoxomm", receiver: "인천이네", giverTier: "contrib", reason: "シーズン1を通して競技場戦力で常に同盟の上位をキープし、改造車の戦力ランキングで同盟トップ。シーズン2以降も、同盟のトップ戦力としての活躍を期待しています ／ 시즌 1 내내 아레나 전투력에서 항상 동맹 상위권을 유지했고, 개조 차량 전투력은 동맹 1위입니다. 시즌 2 이후에도 동맹의 최상위 전력으로 활약해 주시길 기대합니다" },
   ],
   wPower: 0.4,
   wVs: 0.6,
