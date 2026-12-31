@@ -100,11 +100,11 @@ function eventLine(e) {
   return e.time ? `${e.time} JST ${e.name.trim()}` : `${e.name.trim()}（時刻は決まりしだい連絡します）`;
 }
 
-// その曜日の「■◯曜の同盟イベント」。イベントがなければ空文字。
+// その曜日の「【◯曜の同盟イベント】」。イベントがなければ空文字。
 function dayEventSection(day) {
   const list = sortedEvents(state.week).filter((e) => e.day === day);
   if (!list.length) return "";
-  const lines = [`■${day}曜の同盟イベント`, ...list.map((e) => "- " + eventLine(e))];
+  const lines = [`【${day}曜の同盟イベント】`, ...list.map((e) => "- " + eventLine(e))];
   const added = new Set();
   for (const e of list) {
     const note = notes[e.name.trim()];
@@ -114,11 +114,11 @@ function dayEventSection(day) {
   return lines.join("\n");
 }
 
-// 日曜の「■来週の同盟イベント（予定）」。曜日ごとに1行にまとめる。
+// 日曜の「【来週の同盟イベント（予定）】」。曜日ごとに1行にまとめる。
 function nextWeekSection() {
   const list = sortedEvents(state.week);
   if (!list.length) return "";
-  const lines = ["■来週の同盟イベント（予定）"];
+  const lines = ["【来週の同盟イベント（予定）】"];
   for (const day of DAYS) {
     const items = list.filter((e) => e.day === day);
     if (items.length) lines.push(`- ${day}曜 ${items.map(eventLine).join("／")}`);
@@ -134,7 +134,7 @@ function parse(body) {
   let hasDefend = false;
   for (const lines of paras) {
     const head = lines[0];
-    if (head.startsWith("■役割分担")) {
+    if (head.startsWith("【役割分担")) {
       if (head.includes("攻撃")) hasAttack = true;
       if (head.includes("守る")) hasDefend = true;
     }
@@ -161,7 +161,7 @@ function compose() {
   const out = [];
   for (const lines of parsed.paras) {
     const head = lines[0];
-    if (head.startsWith("■役割分担") && role !== "both") {
+    if (head.startsWith("【役割分担") && role !== "both") {
       if (role === "attack" && head.includes("守る")) continue;
       if (role === "defend" && head.includes("攻撃")) continue;
     }
@@ -179,9 +179,9 @@ function compose() {
     out.push(text);
   }
   const h = header.trim();
-  if (h) out.splice(1, 0, "■お知らせ\n" + h); // あいさつ（最初の段落）の直後
+  if (h) out.splice(1, 0, "【お知らせ】\n" + h); // あいさつ（最初の段落）の直後
   const n = notice.trim();
-  if (n) out.splice(out.length - 1, 0, "■連絡\n" + n); // 締めの一言の前
+  if (n) out.splice(out.length - 1, 0, "【連絡】\n" + n); // 締めの一言の前
   return out.join("\n\n");
 }
 
@@ -342,7 +342,7 @@ function render() {
 
   inputs.append(...freeText(
     "冒頭のお知らせ（任意）",
-    "書いた内容は「■お知らせ」として、最初のあいさつのすぐ後に入ります。全員に先に読んでほしいことを書きます。",
+    "書いた内容は「【お知らせ】」として、最初のあいさつのすぐ後に入ります。全員に先に読んでほしいことを書きます。",
     "- 例：今週は土曜の敵軍撃破に全員参加をお願いします",
     "header", update
   ));
@@ -366,7 +366,7 @@ function render() {
 
   inputs.append(...freeText(
     "追加の連絡（任意）",
-    "書いた内容は「■連絡」として最後のあいさつの前に入ります。1行ずつ「- 」で始めると読みやすくなります。",
+    "書いた内容は「【連絡】」として最後のあいさつの前に入ります。1行ずつ「- 」で始めると読みやすくなります。",
     "- 例：略奪の対象は最新のルールを確認してください",
     "notice", update
   ));
