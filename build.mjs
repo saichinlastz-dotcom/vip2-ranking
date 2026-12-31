@@ -80,6 +80,8 @@ if (fs.existsSync(aliasFile)) {
   }
 }
 const keyOf = (name) => aliasMap.get(aliasKey(name)) ?? normKey(name);
+// シーズン1の締め切り（12/26）のあとに脱退した人（departed.csv にも載せる）。詳しくは SEASON1.leftAfterClose
+const LEFT_AFTER_CLOSE = ["シコウThird", "xoxomm2"];
 
 function listDirs(dir) {
   if (!fs.existsSync(dir)) return [];
@@ -178,7 +180,7 @@ for (const [k, m] of Object.entries(members)) {
 for (const d of departed) if (!matchedDeparted.has(d)) warnings.push(`departed.csv の名前がデータに見つかりません: ${d}`);
 const latestPower = power.at(-1);
 if (latestPower) {
-  for (const r of latestPower.rows) if (members[r.key]?.left) warnings.push(`departed.csv にある「${r.name}」が最新（${latestPower.date}）の個人戦力にいます。再加入なら departed.csv から消してください`);
+  for (const r of latestPower.rows) if (members[r.key]?.left && !LEFT_AFTER_CLOSE.map(keyOf).includes(r.key)) warnings.push(`departed.csv にある「${r.name}」が最新（${latestPower.date}）の個人戦力にいます。再加入なら departed.csv から消してください`);
 }
 
 // ---- チェック ----
@@ -241,6 +243,9 @@ const SEASON1 = {
   // 特別賞: R4（giver）がコア報酬をR3〜R1の受賞者（receiver）に譲る。giverTier はコアを譲ったR4の区分
   // （2026-12-31 決定: 譲ったR4は貢献。空いたメイン枠はR3〜R1の次点に繰り上げ。処理は app.js の s1Assign）
   // 告知: 05_announcements/2026-12-28_season1-special-award.md / 2026-12-31_season1-special-award-2.md
+  // 締め切り（12/26）のあとに脱退した人。区分を確定したときの点数を変えないよう、計算（順位点）には残し、
+  // 区分の対象からは外す。空いた枠は次の順位の人に繰り上げる（2026-12-31 決定。処理は app.js の s1Assign）
+  leftAfterClose: LEFT_AFTER_CLOSE,
   special: [
     { giver: "Maro167cm", receiver: "ﾊﾟｲｾﾝ", giverTier: "contrib", reason: "HQ25以下で同盟対決の累計が最も多い人。HQに関係なく、毎日の同盟対決で同盟に貢献する、みんなの見本となる活躍でした" },
     { giver: "xoxomm", receiver: "인천이네", giverTier: "contrib", reason: "シーズン1を通して競技場戦力で常に同盟の上位をキープし、改造車の戦力ランキングで同盟トップ。シーズン2以降も、同盟のトップ戦力としての活躍を期待しています ／ 시즌 1 내내 아레나 전투력에서 항상 동맹 상위권을 유지했고, 개조 차량 전투력은 동맹 1위입니다. 시즌 2 이후에도 동맹의 최상위 전력으로 활약해 주시길 기대합니다" },
@@ -265,7 +270,8 @@ function buildSeason1() {
       roles.set(keyOf(r["アカウント名"]), role);
     }
   }
-  const pool = base.rows.filter((r) => !members[r.key]?.left);
+  const leftAfter = new Set(SEASON1.leftAfterClose.map(keyOf));
+  const pool = base.rows.filter((r) => !members[r.key]?.left || leftAfter.has(r.key));
   const poolKeys = new Set(pool.map((r) => r.key));
   for (const [k] of roles) if (!poolKeys.has(k)) warnings.push(`シーズン1: season1.csv の「${k}」が個人戦力（${base.date}）にいません`);
   const nR5 = [...roles.values()].filter((v) => v === "R5").length;
@@ -324,6 +330,7 @@ function buildSeason1() {
     n: N,
     r5: pick("R5"), // season1.csv の盟主・R4
     r4: pick("R4"),
+    leftAfter: [...leftAfter].filter((k) => poolKeys.has(k)),
     special: SEASON1.special.map((s) => ({ giver: keyOf(s.giver), receiver: keyOf(s.receiver), giverTier: s.giverTier, reason: s.reason })),
     rows,
   };

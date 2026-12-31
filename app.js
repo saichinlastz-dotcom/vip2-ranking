@@ -443,11 +443,12 @@ const TIERS = {
   core: { label: "コア", cls: "t-core" },
   main: { label: "メイン", cls: "t-main" },
   contrib: { label: "貢献", cls: "t-contrib" },
+  left: { label: "脱退", cls: "t-left" }, // 締め切り後に脱退（区分の対象外）
 };
 const fmtS = (v) => v.toFixed(1);
 const badge = (t) => `<span class="tier ${TIERS[t].cls}">${TIERS[t].label}</span>`;
 // 特別賞で入れ替えた人の区分の下に出す説明
-const specialNote = (r) => r.promoted ? `<div class="small special">特別賞による繰り上げ</div>` : !r.special ? "" : r.special.role === "receiver"
+const specialNote = (r) => r.leftAfter ? `<div class="small muted">締め切り後に脱退（区分の対象外）</div>` : r.promoted ? `<div class="small special">繰り上げ</div>` : !r.special ? "" : r.special.role === "receiver"
   ? `<div class="small special">特別賞（本来は${TIERS[r.special.orig].label}）</div>`
   : `<div class="small special">特別賞で${esc(nameOf(r.special.with))}さんにコアを譲渡</div>`;
 
@@ -485,7 +486,9 @@ function s1Assign(S) {
   }
   let mainLeft = S.main - giverMain;
   let mainEnd = others.length; // この番号の行の上に、メインと貢献の区切り線
+  const leftAfter = new Set(S.leftAfter ?? []);
   others.forEach((r, i) => {
+    if (leftAfter.has(r.key)) { r.tier = "left"; r.leftAfter = true; return; }
     if (r.special || i < S.coreFromR3) return;
     const before = r.tier;
     r.tier = mainLeft > 0 ? "main" : "contrib";
@@ -527,11 +530,12 @@ function season1Html(S, pages = false) {
         <li>R4はコアメンバー確定です。R3〜R1は総合点の上位${S.coreFromR3}名がコア、次の${S.main}名がメイン、それ以外が貢献メンバーです。</li>
         ${(S.special ?? []).map((s) => `<li>特別賞: R4の${esc(nameOf(s.giver))}さんがコア報酬を譲り、${esc(nameOf(s.receiver))}さんがコアになります${s.reason ? `（${esc(s.reason)}）` : ""}。</li>`).join("")}
         ${(S.special ?? []).some((s) => s.giverTier === "contrib") ? `<li>コアを譲ったR4は貢献メンバーです。受賞者が抜けて空いたメイン枠は、R3〜R1の次の順位の人に繰り上げています。</li>` : ""}
+        ${S.leftAfter?.length ? `<li>締め切り後に脱退した${S.leftAfter.map((k) => esc(nameOf(k))).join("・")}さんは区分の対象外です（点数の計算には含めたままです）。空いた枠は次の順位の人に繰り上げています。</li>` : ""}
         ${S.r4Absent?.length ? `<li>R4の${S.r4Absent.map((k) => esc(nameOf(k))).join("、")}さんが${S.powerDate}時点で不在のため、コア枠${S.r4Absent.length}名分をR3〜R1に繰り上げています。</li>` : ""}
       </ul>
     </div>
     <div class="tiles">
-      ${Object.entries(TIERS).map(([t, { label }]) => `<div class="tile"><div class="label">${t === "leader" ? label : label + "メンバー"}</div><div class="value">${count(t)}人</div></div>`).join("")}
+      ${Object.entries(TIERS).filter(([t]) => t !== "left").map(([t, { label }]) => `<div class="tile"><div class="label">${t === "leader" ? label : label + "メンバー"}</div><div class="value">${count(t)}人</div></div>`).join("")}
     </div>
     ${leaders.length ? `
       <h2>盟主・R4</h2>
@@ -615,7 +619,7 @@ function renderMember(key) {
     const { leaders, others } = s1Assign(DATA.season1);
     const l = leaders.find((r) => r.key === key);
     const o = others.find((r) => r.key === key);
-    const sp = (r) => (r.promoted ? "・特別賞による繰り上げ" : r.special ? (r.special.role === "receiver" ? "・特別賞" : "・特別賞でコアを譲渡") : "");
+    const sp = (r) => (r.promoted ? "・繰り上げ" : r.special ? (r.special.role === "receiver" ? "・特別賞" : "・特別賞でコアを譲渡") : "");
     if (l) s1 = { tier: l.tier, sub: (l.role === "R5" ? "盟主" : "R4") + sp(l) };
     else if (o) s1 = { tier: o.tier, sub: `R3〜R1で${o.place}位（総合点 ${fmtS(o.total)}）${sp(o)}` };
   }
