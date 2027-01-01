@@ -3,8 +3,9 @@
 // - 「## 」の章ごとにカードにする。
 // - 「TODO:」は「未確定」の目印に置きかえる。
 // - 「未確認事項」の章（TODO の一覧）はページに載せない。
-import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+// - 画像 ![説明](../assets/images/xxx.png) は web/img/ にコピーして載せる。
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -87,6 +88,15 @@ for (const line of md) {
   }
   closeList();
   if (!line.trim()) continue;
+  const img = line.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+  if (img) {
+    // md からの相対パスの画像を web/img/ にコピーして載せる
+    const name = basename(img[2]);
+    mkdirSync(join(here, "img"), { recursive: true });
+    copyFileSync(resolve(dirname(src), img[2]), join(here, "img", name));
+    html.push(`<figure><img src="img/${encodeURI(name)}" alt="${esc(img[1])}" loading="lazy"></figure>`);
+    continue;
+  }
   const bold = line.match(/^\*\*(.+)\*\*$/);
   html.push(bold ? `<h4>${inline(bold[1])}</h4>` : `<p>${inline(line)}</p>`);
 }

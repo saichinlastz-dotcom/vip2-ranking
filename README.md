@@ -17,7 +17,8 @@
 | `mail-data.json` | メールのひな形（`build-mail.mjs` が `03_events/alliance-mail-daily.md` から自動生成。手で編集しない） |
 | `build-mail.mjs` | `mail-data.json` を作るスクリプト |
 | `volcano.html` / `doc.css` | 火山争奪戦の作戦ページ（`volcano.html` は `build-volcano.mjs` が `03_events/volcano-war.md` から自動生成。手で編集しない）。`doc.css` は読み物ページ用の追加スタイル |
-| `build-volcano.mjs` | `volcano.html` を作るスクリプト |
+| `build-volcano.mjs` | `volcano.html` を作るスクリプト。md の画像（`../assets/images/` のもの）は `img/` にコピーする |
+| `img/` | 作戦ページの画像（`build-volcano.mjs` が自動でコピー。手で編集しない） |
 | `season1.csv` | シーズン1の盟主（R5）とR4（`役職,アカウント名`）。変えるときはこのファイルを書き換えて `build.mjs` を実行する（画面からは変えられない） |
 
 ## 毎週の更新手順（毎週土曜 00:00 UTC / 09:00 JST 時点）
