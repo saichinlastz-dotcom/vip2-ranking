@@ -16,6 +16,8 @@
 | `mail.html` / `mail.css` / `mail.js` | 同盟メール作成ページ（`mail.html`）。曜日を選び、今週変わる要素を直して件名・本文をコピーする |
 | `mail-data.json` | メールのひな形（`build-mail.mjs` が `03_events/alliance-mail-daily.md` から自動生成。手で編集しない） |
 | `build-mail.mjs` | `mail-data.json` を作るスクリプト |
+| `volcano.html` / `doc.css` | 火山争奪戦の作戦ページ（`volcano.html` は `build-volcano.mjs` が `03_events/volcano-war.md` から自動生成。手で編集しない）。`doc.css` は読み物ページ用の追加スタイル |
+| `build-volcano.mjs` | `volcano.html` を作るスクリプト |
 | `season1.csv` | シーズン1の盟主（R5）とR4（`役職,アカウント名`）。変えるときはこのファイルを書き換えて `build.mjs` を実行する（画面からは変えられない） |
 
 ## 毎週の更新手順（毎週土曜 00:00 UTC / 09:00 JST 時点）
@@ -68,6 +70,17 @@
   ```
   node web/build-mail.mjs
   ```
+
+## 火山争奪戦の作戦ページ
+
+- URL: https://saichinlastz-dotcom.github.io/vip2-ranking/volcano.html （ランキングのタブ「火山争奪戦」からも開けます）
+- 文面は `03_events/volcano-war.md` が元です。md を直したら、`lastz` フォルダで次を実行してから公開します（公開の手順は上と同じ）。
+
+  ```
+  node web/build-volcano.mjs
+  ```
+
+- md の `TODO:` はページでは「未確定」の目印になります。「未確認事項」の章（TODO の一覧）はページに載せません。
 
 ## ランキングのPDF
 
